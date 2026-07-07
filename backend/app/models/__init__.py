@@ -1,0 +1,65 @@
+"""
+Central model registry.
+
+Importing this module ensures all SQLAlchemy models are registered with the
+declarative ``Base.metadata``. This is required for:
+- Alembic autogenerate to detect all tables.
+- Relationship resolution across modules.
+
+Usage::
+
+    from app.models import Company, User, Product, Invoice  # etc.
+"""
+
+# --- Company Module ---
+from app.models.company import Company, Expense, User, Vendor  # noqa: F401
+
+# --- Inventory Module ---
+from app.models.inventory import (  # noqa: F401
+    PoItem,
+    Product,
+    PurchaseOrder,
+    StockLedger,
+)
+
+# --- Invoicing Module ---
+from app.models.invoicing import (  # noqa: F401
+    Customer,
+    EWayBill,
+    Invoice,
+    InvoiceItem,
+    Payment,
+    Quotation,
+    QuotationItem,
+    TaxRate,
+    WhatsAppNotification,
+)
+
+# --- Audit Logging Module ---
+from app.models.audit_log import AuditLog  # noqa: F401
+
+__all__ = [
+    # Company
+    "Company",
+    "User",
+    "Vendor",
+    "Expense",
+    # Inventory
+    "Product",
+    "PurchaseOrder",
+    "PoItem",
+    "StockLedger",
+    # Invoicing
+    "TaxRate",
+    "Customer",
+    "Quotation",
+    "QuotationItem",
+    "Invoice",
+    "InvoiceItem",
+    "Payment",
+    "EWayBill",
+    "WhatsAppNotification",
+    # Audit
+    "AuditLog",
+]
+
