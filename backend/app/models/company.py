@@ -26,6 +26,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    Boolean,
+    Integer,
 )
 from sqlalchemy.dialects.postgresql import CITEXT, TIMESTAMP, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -93,6 +95,11 @@ class Company(Base):
         nullable=False,
         server_default="NOW()",
     )
+    subscription_plan: Mapped[str] = mapped_column(String(50), nullable=False, server_default="FREE")
+    subscription_status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="ACTIVE")
+    trial_ends_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    logo_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    website: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # --- Relationships ---
     users: Mapped[List["User"]] = relationship(
@@ -177,6 +184,24 @@ class User(Base):
         TIMESTAMP(timezone=True),
         nullable=False,
         server_default="NOW()",
+    )
+    email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    account_locked_until: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    password_changed_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    password_reset_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    password_reset_expires_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
     )
 
     # --- Relationships ---

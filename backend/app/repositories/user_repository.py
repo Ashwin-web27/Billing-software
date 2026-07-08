@@ -103,3 +103,13 @@ class UserRepository(BaseRepository[User]):
             )
         )
         return result.scalar() or 0
+
+    async def get_by_phone(self, db: AsyncSession, phone: str) -> Optional[User]:
+        """
+        Retrieve a user by their phone number.
+        """
+        result = await db.execute(
+            select(self.model).filter(self.model.phone == phone)
+        )
+        return result.scalars().first()
+

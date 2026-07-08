@@ -77,3 +77,12 @@ async def staff_test(
     Verification endpoint accessible by any authenticated active staff member.
     """
     return "staff check passed"
+
+
+# Register the registration route
+from app.api.v1.auth.register import router as register_router
+router.include_router(register_router)
+
+# Register the enterprise routes
+from app.api.v1.auth.enterprise import router as enterprise_router
+router.include_router(enterprise_router)

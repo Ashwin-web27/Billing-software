@@ -38,6 +38,14 @@ from app.models.invoicing import (  # noqa: F401
 # --- Audit Logging Module ---
 from app.models.audit_log import AuditLog  # noqa: F401
 
+# --- Enterprise Auth Module ---
+from app.models.enterprise_auth import (  # noqa: F401
+    RefreshToken,
+    EmailVerification,
+    PasswordResetRequest,
+    UserActivityLog,
+)
+
 __all__ = [
     # Company
     "Company",
@@ -61,5 +69,10 @@ __all__ = [
     "WhatsAppNotification",
     # Audit
     "AuditLog",
+    # Enterprise Auth
+    "RefreshToken",
+    "EmailVerification",
+    "PasswordResetRequest",
+    "UserActivityLog",
 ]
 
