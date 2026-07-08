@@ -11,6 +11,7 @@ router = APIRouter()
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.company import router as company_router
+from app.api.v1.setup import router as setup_router
 from app.api.v1.users import router as users_router
 from app.api.v1.vendors import router as vendors_router
 from app.api.v1.expenses import router as expenses_router
@@ -28,6 +29,7 @@ from app.api.v1.audit import router as audit_router
 from app.api.v1.uploads import router as uploads_router
 
 router.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+router.include_router(setup_router, prefix="/setup", tags=["Setup"])
 router.include_router(company_router, prefix="/company", tags=["Company"])
 router.include_router(users_router, prefix="/users", tags=["Users"])
 router.include_router(vendors_router, prefix="/vendors", tags=["Vendors"])
