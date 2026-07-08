@@ -9,7 +9,7 @@ body:
     attributes:
       label: Task Summary
       description: Briefly describe the task.
-      placeholder: Example: Implement employee export functionality
+      placeholder: Example Implement employee export functionality
     validations:
       required: true
 
