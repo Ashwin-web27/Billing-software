@@ -1,0 +1,74 @@
+name: Task
+description: Create a development or maintenance task.
+title: "[Task]: "
+labels: ["task"]
+
+body:
+  - type: input
+    id: summary
+    attributes:
+      label: Task Summary
+      description: Briefly describe the task.
+      placeholder: Example: Implement employee export functionality
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Provide details about what needs to be done.
+      placeholder: Explain the task requirements.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Development
+        - Bug Fix
+        - Refactoring
+        - Documentation
+        - DevOps
+        - Database
+        - UI/UX
+        - Testing
+        - Performance
+        - Security
+        - Maintenance
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - Low
+        - Medium
+        - High
+        - Critical
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Define what must be completed for this task to be considered done.
+      placeholder: |
+        - Feature is implemented
+        - Unit tests are added
+        - Documentation is updated
+        - Code review is completed
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional_information
+    attributes:
+      label: Additional Information
+      description: Add screenshots, links, references, or any other useful details.
