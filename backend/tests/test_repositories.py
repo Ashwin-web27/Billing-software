@@ -24,14 +24,13 @@ from app.db.base import (
 )
 
 # Repositories
-from app.repositories.company import CompanyRepository, VendorRepository
+from app.repositories.company import CompanyRepository
+from app.repositories.vendor_repository import VendorRepository
 from app.repositories.inventory import ProductRepository, PurchaseOrderRepository
 from app.repositories.invoicing import CustomerRepository, InvoiceRepository
 
 # Services
-from app.services.product import ProductService
-from app.services.customer import CustomerService
-from app.services.invoice import InvoiceService
+from app.services import ProductService, CustomerService, InvoiceService
 
 
 @pytest.mark.asyncio(loop_scope="session")
@@ -43,8 +42,24 @@ async def test_product_repository_crud(db_session: AsyncSession):
     product_repo = ProductRepository()
     product_service = ProductService(product_repo)
 
+    # Setup Company first
+    company = Company(
+        company_name="Repo Test SME India",
+        gstin="27AAACH5555A1Z2",
+        pan="AAACH5555A",
+        address="101 MG Road",
+        city="Mumbai",
+        state="Maharashtra",
+        pincode="400001",
+        phone="9876543210",
+        email="repo@sme.in"
+    )
+    from app.repositories.company import CompanyRepository
+    await CompanyRepository().create(db_session, obj_in=company)
+
     # 1. Create Product
     product_in = Product(
+        company_id=company.id,
         sku="TEST-SKU-001",
         barcode="1234567890123",
         product_name="Test Product 1",
@@ -148,6 +163,7 @@ async def test_relationship_loading_invoice(db_session: AsyncSession):
 
     # 3. Setup Product
     product = Product(
+        company_id=company.id,
         sku="PROD-IN-101",
         product_name="Premium Monitor",
         hsn_sac_code="85285200",

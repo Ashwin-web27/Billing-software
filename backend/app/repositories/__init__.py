@@ -1,5 +1,6 @@
 from app.repositories.base import BaseRepository
-from app.repositories.company import CompanyRepository, VendorRepository
+from app.repositories.company import CompanyRepository
+from app.repositories.vendor_repository import VendorRepository
 from app.repositories.product_repository import ProductRepository
 from app.repositories.purchase_order_repository import PurchaseOrderRepository
 from app.repositories.stock_ledger_repository import StockLedgerRepository

@@ -107,6 +107,7 @@ async def test_reports_and_dashboard(client: AsyncClient, db_session: AsyncSessi
 
     # Products
     widget = Product(
+        company_id=company.id,
         sku="WIDGET-A1",
         product_name="Widget Alpha",
         hsn_sac_code="84716060",
@@ -116,6 +117,7 @@ async def test_reports_and_dashboard(client: AsyncClient, db_session: AsyncSessi
         reorder_level=10,
     )
     gadget = Product(
+        company_id=company.id,
         sku="GADGET-B2",
         product_name="Gadget Beta",
         hsn_sac_code="85285211",

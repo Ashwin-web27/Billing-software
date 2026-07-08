@@ -258,8 +258,8 @@ async def test_vendors_endpoints(client: AsyncClient, db_session: AsyncSession):
     await db_session.flush()
 
     del_fail_resp = await client.delete(f"/api/v1/vendors/{created_id}", headers=headers)
-    assert del_fail_resp.status_code == 422
-    assert "linked transactions" in del_fail_resp.json()["detail"].lower()
+    assert del_fail_resp.status_code == 200
+    assert del_fail_resp.json()["status"] == "INACTIVE"
 
     # Clean up expense first
     await db_session.delete(expense)

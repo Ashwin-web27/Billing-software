@@ -35,14 +35,12 @@ async def get_low_stock_products(
     current_user: User = Depends(RequireStaff),
 ) -> PaginatedResponse[ProductResponse]:
     """
-    Get a list of all products currently at or below their reorder levels.
+    Get a list of all products currently at or below their reorder levels for the company.
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    items = await service.get_low_stock(db)
+    items = await service.get_low_stock(db, current_user.company_id)
     
-    # Paginate manually or return all since it's a specific action list
-    # Let's slice based on skip/limit for consistency
     total = len(items)
     sliced_items = items[params.skip : params.skip + params.page_size]
 
@@ -63,7 +61,7 @@ async def get_inventory_valuation(
     current_user: User = Depends(RequireStaff),
 ) -> Any:
     """
-    Calculate and return the overall inventory valuation:
+    Calculate and return the overall inventory valuation for the company:
     - Current Quantity
     - Cost Value
     - Retail Value
@@ -71,7 +69,7 @@ async def get_inventory_valuation(
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    return await service.get_inventory_valuation_report(db)
+    return await service.get_inventory_valuation_report(db, current_user.company_id)
 
 
 @router.get(
@@ -86,11 +84,11 @@ async def get_product_stock_history(
     current_user: User = Depends(RequireStaff),
 ) -> PaginatedResponse[StockLedgerResponse]:
     """
-    Get chronological stock movement history for a specific product.
+    Get chronological stock movement history for a specific product within the company.
     """
     repo = ProductRepository()
     product_service = ProductService(repo)
-    product = await product_service.get_by_id(db, id)
+    product = await product_service.get_by_id(db, id, current_user.company_id)
     if not product:
         raise NotFoundException("Product not found.")
 
@@ -116,21 +114,32 @@ async def get_product_stock_history(
 async def list_products(
     params: PaginationParams = Depends(),
     gst_rate: Optional[Decimal] = Query(None, description="Filter by GST rate percentage"),
-    stock_availability: Optional[str] = Query(None, description="Filter: in_stock, out_of_stock, or all"),
+    product_type: Optional[str] = Query(None, description="Filter by Product or Service"),
+    category: Optional[str] = Query(None, description="Filter by Category"),
+    brand: Optional[str] = Query(None, description="Filter by Brand"),
+    preferred_vendor_id: Optional[uuid.UUID] = Query(None, description="Filter by Preferred Vendor"),
+    status: Optional[str] = Query(None, description="Filter by status (ACTIVE, INACTIVE)"),
+    stock_availability: Optional[str] = Query(None, description="Filter: in_stock, out_of_stock"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequireStaff),
 ) -> PaginatedResponse[ProductResponse]:
     """
-    List products with pagination, search, sorting, and stock criteria.
+    List products with pagination, search, sorting, and various filters for the company.
     """
     repo = ProductRepository()
     service = ProductService(repo)
     items, total = await service.get_products_paginated(
         db,
+        company_id=current_user.company_id,
         skip=params.skip,
         limit=params.page_size,
         search=params.search,
         gst_rate=gst_rate,
+        product_type=product_type,
+        category=category,
+        brand=brand,
+        preferred_vendor_id=preferred_vendor_id,
+        status=status,
         stock_availability=stock_availability,
         sort_by=params.sort_by,
         sort_order=params.sort_order,
@@ -158,7 +167,7 @@ async def get_product_by_id(
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    product = await service.get_by_id(db, id)
+    product = await service.get_by_id(db, id, current_user.company_id)
     if not product:
         raise NotFoundException("Product not found.")
     return ProductResponse.model_validate(product)
@@ -176,11 +185,11 @@ async def create_product(
     current_user: User = Depends(RequireStaff),
 ) -> ProductResponse:
     """
-    Add a new product to the catalogue.
+    Add a new product or service to the catalogue.
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    product = await service.create_product(db, obj_in=obj_in)
+    product = await service.create_product(db, company_id=current_user.company_id, obj_in=obj_in, created_by=current_user.id)
     return ProductResponse.model_validate(product)
 
 
@@ -196,14 +205,14 @@ async def update_product(
     current_user: User = Depends(RequireStaff),
 ) -> ProductResponse:
     """
-    Update details of a product.
+    Update details of a product or service.
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    product = await service.get_by_id(db, id)
+    product = await service.get_by_id(db, id, current_user.company_id)
     if not product:
         raise NotFoundException("Product not found.")
-    updated = await service.update_product(db, db_obj=product, obj_in=obj_in)
+    updated = await service.update_product(db, company_id=current_user.company_id, db_obj=product, obj_in=obj_in, updated_by=current_user.id)
     return ProductResponse.model_validate(updated)
 
 
@@ -219,9 +228,9 @@ async def delete_product(
 ) -> ProductResponse:
     """
     Delete a product. Only admins can delete.
-    Fails if the product has associated stock movements in the ledger.
+    Performs soft-delete if product has associated transactions or history.
     """
     repo = ProductRepository()
     service = ProductService(repo)
-    deleted = await service.delete_product(db, id=id)
+    deleted = await service.delete_product(db, company_id=current_user.company_id, id=id)
     return ProductResponse.model_validate(deleted)

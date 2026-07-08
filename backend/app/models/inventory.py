@@ -38,7 +38,7 @@ from app.db.base import (
 )
 
 if TYPE_CHECKING:
-    from app.models.company import Vendor
+    from app.models.company import Vendor, Company, User
     from app.models.invoicing import InvoiceItem, QuotationItem
 
 
@@ -46,25 +46,36 @@ class Product(Base):
     """
     Maps to the ``products`` table.
 
-    Product catalogue with SKU, HSN/SAC code, GST rate, and pricing.
-    Note: ``products`` is not company-scoped in the current schema.
+    Product catalogue with SKU, HSN/SAC code, GST rate, pricing, and stock status.
+    Scoped by company.
     """
 
     __tablename__ = "products"
     __table_args__ = (
-        UniqueConstraint("sku", name="uq_products_sku"),
-        UniqueConstraint("barcode", name="uq_products_barcode"),
-        CheckConstraint(
-            "gst_rate >= 0 AND gst_rate <= 100",
-            name="chk_products_gst_rate",
-        ),
+        # Scoped uniqueness constraints (unique within a company)
+        UniqueConstraint("company_id", "sku", name="uq_products_company_sku"),
+        UniqueConstraint("company_id", "barcode", name="uq_products_company_barcode"),
+        UniqueConstraint("company_id", "product_code", name="uq_products_company_code"),
+        
+        # Check constraints
+        CheckConstraint("gst_rate >= 0 AND gst_rate <= 100", name="chk_products_gst_rate"),
+        CheckConstraint("purchase_price >= 0", name="chk_products_purchase_price"),
         CheckConstraint("cost_price >= 0", name="chk_products_cost_price"),
-        CheckConstraint(
-            "selling_price >= 0", name="chk_products_sell_price"
-        ),
+        CheckConstraint("selling_price >= 0", name="chk_products_sell_price"),
+        CheckConstraint("mrp >= 0", name="chk_products_mrp"),
+        CheckConstraint("discount_percentage >= 0 AND discount_percentage <= 100", name="chk_products_discount_pct"),
         CheckConstraint("reorder_level >= 0", name="chk_products_reorder"),
+        CheckConstraint("opening_stock >= 0", name="chk_products_opening_stock"),
+        CheckConstraint("minimum_stock >= 0", name="chk_products_min_stock"),
+        CheckConstraint("maximum_stock >= 0", name="chk_products_max_stock"),
+
+        # Indexes for searching, filtering, and company isolation
+        Index("idx_products_company_id", "company_id"),
+        Index("idx_products_product_code", "product_code"),
+        Index("idx_products_product_name", "product_name"),
         Index("idx_products_hsn_sac_code", "hsn_sac_code"),
         Index("idx_products_gst_rate", "gst_rate"),
+        Index("idx_products_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -72,24 +83,86 @@ class Product(Base):
         primary_key=True,
         default=uuid.uuid4,
     )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("company.id", onupdate="CASCADE", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    product_code: Mapped[str] = mapped_column(
+        String(100), nullable=False, default=lambda: f"TEMP-{uuid.uuid4().hex[:8]}"
+    )
     sku: Mapped[str] = mapped_column(CITEXT, nullable=False)
     barcode: Mapped[Optional[str]] = mapped_column(CITEXT, nullable=True)
+    qr_code: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    
+    # Information
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    product_type: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default="Product", default="Product"
+    )
+    category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    sub_category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    brand: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    # Taxes
     hsn_sac_code: Mapped[str] = mapped_column(String(10), nullable=False)
-    gst_rate: Mapped[Decimal] = mapped_column(
-        Numeric(5, 2), nullable=False
+    gst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+
+    # Pricing
+    purchase_price: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default="0.00", default=Decimal("0.00")
     )
     cost_price: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2), nullable=False, server_default="0.00"
+        Numeric(12, 2), nullable=False, server_default="0.00", default=Decimal("0.00")
     )
     selling_price: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2), nullable=False, server_default="0.00"
+        Numeric(12, 2), nullable=False, server_default="0.00", default=Decimal("0.00")
     )
-    reorder_level: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default="0"
+    mrp: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default="0.00", default=Decimal("0.00")
     )
+    discount_percentage: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, server_default="0.00", default=Decimal("0.00")
+    )
+
+    # Stock Metrics
     unit_of_measure: Mapped[str] = mapped_column(
-        String(20), nullable=False, server_default="PCS"
+        String(20), nullable=False, server_default="PCS", default="PCS"
+    )
+    opening_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    current_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    reserved_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    damaged_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    reorder_level: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    minimum_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+    maximum_stock: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+
+    # Warehouse locations
+    warehouse_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    rack_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    shelf_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    # Vendor & Status
+    preferred_vendor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("vendors.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="ACTIVE", default="ACTIVE"
+    )
+
+    # Audit Trail
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
@@ -100,6 +173,20 @@ class Product(Base):
         TIMESTAMP(timezone=True),
         nullable=False,
         server_default="NOW()",
+    )
+
+    # --- Relationships ---
+    company: Mapped["Company"] = relationship(
+        "Company", back_populates="products"
+    )
+    preferred_vendor: Mapped[Optional["Vendor"]] = relationship(
+        "Vendor"
+    )
+    creator: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[created_by]
+    )
+    updater: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[updated_by]
     )
 
     # --- Relationships ---

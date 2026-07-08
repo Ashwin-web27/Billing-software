@@ -1,15 +1,22 @@
 import uuid
+import math
+from typing import Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import RequireAdmin, RequireStaff
 from app.core.exceptions import NotFoundException
 from app.dependencies.db import get_db
-from app.models.company import User, Vendor
-from app.repositories.company import VendorRepository
-from app.schemas.pagination import PaginatedResponse, PaginationParams
-from app.schemas.vendor import VendorCreate, VendorResponse, VendorUpdate
+from app.models.company import User
+from app.repositories.vendor_repository import VendorRepository
+from app.schemas.pagination import PaginationParams
+from app.schemas.vendor import (
+    VendorCreate,
+    VendorResponse,
+    VendorUpdate,
+    VendorListResponse,
+)
 from app.services.vendor_service import VendorService
 
 router = APIRouter()
@@ -17,34 +24,45 @@ router = APIRouter()
 
 @router.get(
     "/",
-    response_model=PaginatedResponse[VendorResponse],
-    summary="List and search vendors",
+    response_model=VendorListResponse,
+    summary="List, search and filter vendors",
 )
 async def list_vendors(
     params: PaginationParams = Depends(),
+    status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (ACTIVE/INACTIVE)"),
+    vendor_type: Optional[str] = Query(None, description="Filter by vendor type"),
+    preferred_vendor: Optional[bool] = Query(None, description="Filter by preferred vendor status"),
+    state: Optional[str] = Query(None, description="Filter by state"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequireStaff),
-) -> PaginatedResponse[VendorResponse]:
+) -> VendorListResponse:
     """
-    Retrieve a paginated list of vendors.
-    Supports search by vendor_name, gstin, and phone.
+    List vendors with pagination, search, and sorting.
     """
     repo = VendorRepository()
     service = VendorService(repo)
     items, total = await service.get_vendors_paginated(
         db,
-        company_id=current_user.company_id,
         skip=params.skip,
         limit=params.page_size,
+        company_id=current_user.company_id,
         search=params.search,
+        status=status_filter,
+        vendor_type=vendor_type,
+        preferred_vendor=preferred_vendor,
+        state=state,
         sort_by=params.sort_by,
         sort_order=params.sort_order,
     )
-    return PaginatedResponse.create(
+    
+    total_pages = math.ceil(total / params.page_size) if params.page_size > 0 else 0
+
+    return VendorListResponse(
         items=[VendorResponse.model_validate(i) for i in items],
         total=total,
         page=params.page,
         page_size=params.page_size,
+        total_pages=total_pages
     )
 
 
@@ -86,7 +104,7 @@ async def create_vendor(
     obj_in.company_id = current_user.company_id
     repo = VendorRepository()
     service = VendorService(repo)
-    vendor = await service.create_vendor(db, obj_in=obj_in)
+    vendor = await service.create_vendor(db, obj_in=obj_in, created_by=current_user.id)
     return VendorResponse.model_validate(vendor)
 
 
@@ -109,7 +127,7 @@ async def update_vendor(
     vendor = await service.get_by_id(db, id)
     if not vendor or vendor.company_id != current_user.company_id:
         raise NotFoundException("Vendor not found.")
-    updated_vendor = await service.update_vendor(db, db_obj=vendor, obj_in=obj_in)
+    updated_vendor = await service.update_vendor(db, db_obj=vendor, obj_in=obj_in, updated_by=current_user.id)
     return VendorResponse.model_validate(updated_vendor)
 
 

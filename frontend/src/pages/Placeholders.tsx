@@ -46,27 +46,7 @@ export const DashboardPage: React.FC = () => {
   );
 };
 
-// products
-export const ProductsPage: React.FC = () => {
-  return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
-        <Box>
-          <Typography variant="h3" sx={{ fontWeight: 800, mb: 1 }}>Products</Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary' }}>Manage your product inventory and HSN details.</Typography>
-        </Box>
-        <Button variant="contained" startIcon={<Plus size={18} />} sx={{ borderRadius: '12px' }}>
-          Add Product
-        </Button>
-      </Box>
-      <PremiumCard sx={{ p: 3 }}>
-        <Typography variant="body1" sx={{ color: 'text.secondary', py: 4, textAlign: 'center' }}>
-          Product table listing placeholder.
-        </Typography>
-      </PremiumCard>
-    </Box>
-  );
-};
+
 
 // customers
 export const CustomersPage: React.FC = () => {
@@ -90,27 +70,6 @@ export const CustomersPage: React.FC = () => {
   );
 };
 
-// vendors
-export const VendorsPage: React.FC = () => {
-  return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
-        <Box>
-          <Typography variant="h3" sx={{ fontWeight: 800, mb: 1 }}>Vendors</Typography>
-          <Typography variant="body1" sx={{ color: 'text.secondary' }}>Manage supplier credentials and PAN profiles.</Typography>
-        </Box>
-        <Button variant="contained" startIcon={<Plus size={18} />} sx={{ borderRadius: '12px' }}>
-          Add Vendor
-        </Button>
-      </Box>
-      <PremiumCard sx={{ p: 3 }}>
-        <Typography variant="body1" sx={{ color: 'text.secondary', py: 4, textAlign: 'center' }}>
-          Vendor listing placeholder.
-        </Typography>
-      </PremiumCard>
-    </Box>
-  );
-};
 
 // reports
 export const ReportsPage: React.FC = () => {

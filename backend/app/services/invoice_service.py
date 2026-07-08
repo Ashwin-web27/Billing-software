@@ -45,7 +45,11 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
         self.company_repo = CompanyRepository()
         self.product_repo = ProductRepository()
         self.quotation_repo = QuotationRepository()
-        self.stock_repo = StockLedgerRepository()
+    async def get_by_invoice_number(
+        self, db: AsyncSession, invoice_number: str
+    ) -> Optional[Invoice]:
+        """Look up invoice by its unique invoice number."""
+        return await self.repository.get_by_invoice_number(db, invoice_number)
 
     async def _calculate_invoice_totals(
         self,

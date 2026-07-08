@@ -57,6 +57,7 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
 
     # Create Products for Sales
     keyboard = Product(
+        company_id=company.id,
         sku="KEYBOARD-K1",
         barcode="123456789012",
         product_name="Mechanical Keyboard",
@@ -68,6 +69,7 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
         unit_of_measure="PCS"
     )
     monitor = Product(
+        company_id=company.id,
         sku="MONITOR-M1",
         barcode="123456789013",
         product_name="24-inch Monitor",

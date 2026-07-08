@@ -41,7 +41,7 @@ from app.db.base import (
 )
 
 if TYPE_CHECKING:
-    from app.models.inventory import PurchaseOrder
+    from app.models.inventory import PurchaseOrder, Product
     from app.models.invoicing import (
         Customer,
         EWayBill,
@@ -107,6 +107,9 @@ class Company(Base):
     )
     vendors: Mapped[List["Vendor"]] = relationship(
         "Vendor", back_populates="company", lazy="selectin"
+    )
+    products: Mapped[List["Product"]] = relationship(
+        "Product", back_populates="company", lazy="selectin"
     )
     expenses: Mapped[List["Expense"]] = relationship(
         "Expense", back_populates="company", lazy="selectin"
@@ -232,13 +235,35 @@ class Vendor(Base):
             name="chk_vendors_pan",
         ),
         CheckConstraint(
-            r"pincode IS NULL OR pincode ~ '^\d{6}$'",
+            r"pincode ~ '^\d{6}$'",
             name="chk_vendors_pincode",
         ),
+        CheckConstraint(
+            "credit_days >= 0",
+            name="chk_vendors_credit_days",
+        ),
+        CheckConstraint(
+            "vendor_type IN ('Manufacturer', 'Distributor', 'Wholesaler', 'Retailer', 'Service Provider', 'Individual')",
+            name="chk_vendors_vendor_type",
+        ),
+        CheckConstraint(
+            "status IN ('ACTIVE', 'INACTIVE')",
+            name="chk_vendors_status",
+        ),
+        # Scoped uniqueness constraints (unique within a company)
+        UniqueConstraint("company_id", "vendor_code", name="uq_vendors_company_code"),
+        UniqueConstraint("company_id", "gstin", name="uq_vendors_company_gstin"),
+        UniqueConstraint("company_id", "phone", name="uq_vendors_company_phone"),
+        UniqueConstraint("company_id", "email", name="uq_vendors_company_email"),
+
+        # Indexes for searching, filtering, and company isolation
         Index("idx_vendors_company_id", "company_id"),
-        Index("idx_vendors_gstin", "gstin"),
-        Index("idx_vendors_state", "state"),
+        Index("idx_vendors_vendor_code", "vendor_code"),
         Index("idx_vendors_vendor_name", "vendor_name"),
+        Index("idx_vendors_gstin", "gstin"),
+        Index("idx_vendors_email", "email"),
+        Index("idx_vendors_phone", "phone"),
+        Index("idx_vendors_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -251,18 +276,90 @@ class Vendor(Base):
         ForeignKey("company.id", onupdate="CASCADE", ondelete="RESTRICT"),
         nullable=False,
     )
+    vendor_code: Mapped[str] = mapped_column(
+        String(100), nullable=False, default=lambda: f"TEMP-{uuid.uuid4().hex[:8]}"
+    )
     vendor_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    business_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    contact_person: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    # Contact Details
+    phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
+    alternate_phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(CITEXT, nullable=True)
+    website: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    # Tax Details
     gstin: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
     pan: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
-    contact_person: Mapped[Optional[str]] = mapped_column(
-        String(255), nullable=True
+    vendor_type: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default="Distributor", default="Distributor"
     )
-    email: Mapped[Optional[str]] = mapped_column(CITEXT, nullable=True)
-    phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
-    address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    state: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    pincode: Mapped[Optional[str]] = mapped_column(String(6), nullable=True)
+    gst_treatment: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    msme_registered: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    reverse_charge: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+
+    # Address
+    address_line1: Mapped[str] = mapped_column(
+        String(255), nullable=False, default="Unknown Address"
+    )
+    address_line2: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    city: Mapped[str] = mapped_column(String(100), nullable=False, default="Unknown")
+    district: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    state: Mapped[str] = mapped_column(String(100), nullable=False, default="Maharashtra")
+    pincode: Mapped[str] = mapped_column(String(6), nullable=False, default="400001")
+    country: Mapped[str] = mapped_column(
+        String(100), nullable=False, server_default="India", default="India"
+    )
+
+    # Bank Details
+    account_holder_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    bank_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    account_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    ifsc_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    branch_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    upi_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    # Financial Details
+    opening_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    outstanding_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    credit_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    payment_terms: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    # Business Details
+    preferred_vendor: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    supply_category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Status
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="ACTIVE", server_default="ACTIVE"
+    )
+
+    # Audit Trail
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
         nullable=False,

@@ -13,30 +13,59 @@ class ProductRepository(BaseRepository[Product]):
     """
     Repository for Product catalogue operations.
     Integrates dynamic StockLedger queries for inventory valuation and level tracking.
+    All operations are company-scoped.
     """
 
     def __init__(self):
         super().__init__(Product)
 
-    async def get_by_sku(self, db: AsyncSession, sku: str) -> Optional[Product]:
+    async def get_by_sku(self, db: AsyncSession, company_id: uuid.UUID, sku: str) -> Optional[Product]:
         """
-        Look up a product by unique SKU.
+        Look up a product by unique SKU within a company.
         """
-        result = await db.execute(select(self.model).filter(self.model.sku == sku))
+        result = await db.execute(
+            select(self.model).filter(
+                self.model.company_id == company_id,
+                self.model.sku == sku
+            )
+        )
         return result.scalars().first()
 
-    async def get_by_barcode(self, db: AsyncSession, barcode: str) -> Optional[Product]:
+    async def get_by_barcode(self, db: AsyncSession, company_id: uuid.UUID, barcode: str) -> Optional[Product]:
         """
-        Look up a product by unique barcode.
+        Look up a product by unique barcode within a company.
         """
-        result = await db.execute(select(self.model).filter(self.model.barcode == barcode))
+        result = await db.execute(
+            select(self.model).filter(
+                self.model.company_id == company_id,
+                self.model.barcode == barcode
+            )
+        )
+        return result.scalars().first()
+
+    async def get_by_product_code(self, db: AsyncSession, company_id: uuid.UUID, product_code: str) -> Optional[Product]:
+        """
+        Look up a product by unique product code within a company.
+        """
+        result = await db.execute(
+            select(self.model).filter(
+                self.model.company_id == company_id,
+                self.model.product_code == product_code
+            )
+        )
         return result.scalars().first()
 
     def _build_filtered_query(
         self,
+        company_id: uuid.UUID,
         search: Optional[str] = None,
         gst_rate: Optional[Decimal] = None,
-        stock_availability: Optional[str] = None,  # "in_stock", "out_of_stock", "all"
+        product_type: Optional[str] = None,
+        category: Optional[str] = None,
+        brand: Optional[str] = None,
+        preferred_vendor_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
+        stock_availability: Optional[str] = None,  # "in_stock", "out_of_stock"
         low_stock_only: bool = False,
     ):
         """
@@ -57,7 +86,10 @@ class ProductRepository(BaseRepository[Product]):
             func.coalesce(stock_sub.c.current_stock, 0).label("current_stock")
         ).outerjoin(stock_sub, self.model.id == stock_sub.c.product_id)
 
-        # 1. Search filter
+        # 1. Company scope
+        query = query.filter(self.model.company_id == company_id)
+
+        # 2. Search filter (Product Name, SKU, Barcode, Product Code, HSN/SAC, Category)
         if search:
             pat = f"%{search}%"
             query = query.filter(
@@ -65,23 +97,42 @@ class ProductRepository(BaseRepository[Product]):
                     self.model.product_name.ilike(pat),
                     self.model.sku.ilike(pat),
                     self.model.barcode.ilike(pat),
+                    self.model.product_code.ilike(pat),
                     self.model.hsn_sac_code.ilike(pat),
+                    self.model.category.ilike(pat),
                 )
             )
 
-        # 2. GST filter
+        # 3. Basic Field filters
         if gst_rate is not None:
             query = query.filter(self.model.gst_rate == gst_rate)
+        if product_type is not None:
+            query = query.filter(self.model.product_type == product_type)
+        if category is not None:
+            query = query.filter(self.model.category == category)
+        if brand is not None:
+            query = query.filter(self.model.brand == brand)
+        if preferred_vendor_id is not None:
+            query = query.filter(self.model.preferred_vendor_id == preferred_vendor_id)
+        if status is not None:
+            query = query.filter(self.model.status == status)
 
-        # 3. Stock Availability filter
+        # 4. Stock Availability filter
         if stock_availability == "in_stock":
-            query = query.filter(func.coalesce(stock_sub.c.current_stock, 0) > 0)
+            query = query.filter(
+                self.model.product_type == "Product",
+                func.coalesce(stock_sub.c.current_stock, 0) > 0
+            )
         elif stock_availability == "out_of_stock":
-            query = query.filter(func.coalesce(stock_sub.c.current_stock, 0) <= 0)
+            query = query.filter(
+                self.model.product_type == "Product",
+                func.coalesce(stock_sub.c.current_stock, 0) <= 0
+            )
 
-        # 4. Low stock filter (current_stock <= reorder_level)
+        # 5. Low stock filter (current_stock <= reorder_level)
         if low_stock_only:
             query = query.filter(
+                self.model.product_type == "Product",
                 func.coalesce(stock_sub.c.current_stock, 0) <= self.model.reorder_level
             )
 
@@ -90,11 +141,17 @@ class ProductRepository(BaseRepository[Product]):
     async def get_paginated_with_stock(
         self,
         db: AsyncSession,
+        company_id: uuid.UUID,
         *,
         skip: int = 0,
         limit: int = 20,
         search: Optional[str] = None,
         gst_rate: Optional[Decimal] = None,
+        product_type: Optional[str] = None,
+        category: Optional[str] = None,
+        brand: Optional[str] = None,
+        preferred_vendor_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
         stock_availability: Optional[str] = None,
         low_stock_only: bool = False,
         sort_by: Optional[str] = None,
@@ -104,13 +161,19 @@ class ProductRepository(BaseRepository[Product]):
         Get products list and computed current stock with full query parameters.
         """
         query = self._build_filtered_query(
+            company_id=company_id,
             search=search,
             gst_rate=gst_rate,
+            product_type=product_type,
+            category=category,
+            brand=brand,
+            preferred_vendor_id=preferred_vendor_id,
+            status=status,
             stock_availability=stock_availability,
             low_stock_only=low_stock_only,
         )
 
-        # 5. Sorting
+        # 6. Sorting
         if sort_by == "current_stock":
             sort_field = func.coalesce(
                 select(func.sum(StockLedger.quantity_change))
@@ -138,9 +201,15 @@ class ProductRepository(BaseRepository[Product]):
     async def count_filtered(
         self,
         db: AsyncSession,
+        company_id: uuid.UUID,
         *,
         search: Optional[str] = None,
         gst_rate: Optional[Decimal] = None,
+        product_type: Optional[str] = None,
+        category: Optional[str] = None,
+        brand: Optional[str] = None,
+        preferred_vendor_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
         stock_availability: Optional[str] = None,
         low_stock_only: bool = False,
     ) -> int:
@@ -148,8 +217,14 @@ class ProductRepository(BaseRepository[Product]):
         Count total products matching the filters.
         """
         base_query = self._build_filtered_query(
+            company_id=company_id,
             search=search,
             gst_rate=gst_rate,
+            product_type=product_type,
+            category=category,
+            brand=brand,
+            preferred_vendor_id=preferred_vendor_id,
+            status=status,
             stock_availability=stock_availability,
             low_stock_only=low_stock_only,
         )
@@ -158,7 +233,7 @@ class ProductRepository(BaseRepository[Product]):
         return result.scalar() or 0
 
     async def get_inventory_valuation(
-        self, db: AsyncSession
+        self, db: AsyncSession, company_id: uuid.UUID
     ) -> Sequence[Tuple[Product, int, Decimal]]:
         """
         Return valuation metrics for all products.
@@ -176,8 +251,8 @@ class ProductRepository(BaseRepository[Product]):
         query = select(
             self.model,
             func.coalesce(stock_sub.c.current_stock, 0).label("current_stock"),
-            (func.coalesce(stock_sub.c.current_stock, 0) * self.model.cost_price).label("valuation")
-        ).outerjoin(stock_sub, self.model.id == stock_sub.c.product_id)
+            (func.coalesce(stock_sub.c.current_stock, 0) * self.model.purchase_price).label("valuation")
+        ).outerjoin(stock_sub, self.model.id == stock_sub.c.product_id).filter(self.model.company_id == company_id)
 
         result = await db.execute(query)
         return result.all()
