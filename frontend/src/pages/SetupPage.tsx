@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Box, Typography, Grid, Paper, CardContent, Divider } from '@mui/material';
-import { Building2, User } from 'lucide-react';
+import { Box, Typography, Grid, Paper, CardContent, Divider, Link } from '@mui/material';
+import { Building2, User, Package } from 'lucide-react';
 
 import { AuthLayout } from '../layouts/AuthLayout';
 import { InputField, PasswordField } from '../components/Input';
@@ -116,23 +116,42 @@ export const SetupPage: React.FC = () => {
   return (
     <AuthLayout illustrationType="setup">
       <Paper
-        elevation={4}
+        elevation={0}
         sx={{
-          borderRadius: '18px',
+          borderRadius: '24px',
           overflow: 'hidden',
-          backgroundColor: 'background.paper',
+          backgroundColor: (t) => t.palette.mode === 'dark' ? 'rgba(15, 23, 42, 0.6)' : 'rgba(255, 255, 255, 0.7)',
+          backdropFilter: 'blur(16px)',
           border: '1px solid',
-          borderColor: 'divider',
-          boxShadow: (t) => t.shadows[4],
+          borderColor: (t) => t.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.5)',
+          boxShadow: (t) => t.palette.mode === 'dark' ? '0 16px 40px rgba(0,0,0,0.5)' : '0 16px 40px rgba(37,99,235,0.08)',
         }}
       >
         <CardContent sx={{ p: 4 }}>
-          <Box sx={{ mb: 3, textAlign: 'center' }}>
+          {/* Brand/Welcome Header */}
+          <Box sx={{ mb: 4, textAlign: 'center' }}>
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FFFFFF',
+                mx: 'auto',
+                mb: 2.5,
+                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
+              }}
+            >
+              <Package size={24} strokeWidth={2.5} />
+            </Box>
             <Typography variant="h3" sx={{ fontWeight: 800, mb: 1, letterSpacing: '-0.02em' }}>
-              First-Time Setup
+              Register Company
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Initialize your local company profile and administrative account.
+              Initialize your company profile and administrative account.
             </Typography>
           </Box>
 
@@ -146,81 +165,13 @@ export const SetupPage: React.FC = () => {
                 </Typography>
               </Grid>
 
-              <Grid size={12}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <InputField
                   label="Company Name"
                   placeholder="e.g. Acme Tech Solutions"
                   error={!!errors.company_name}
                   helperText={errors.company_name?.message}
                   {...register('company_name')}
-                  disabled={loading}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <InputField
-                  label="GSTIN"
-                  placeholder="e.g. 27AAAAA1111A1Z1"
-                  error={!!errors.gstin}
-                  helperText={errors.gstin?.message}
-                  {...register('gstin')}
-                  disabled={loading}
-                  slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6 }}>
-                <InputField
-                  label="PAN"
-                  placeholder="e.g. AAAAA1111A"
-                  error={!!errors.pan}
-                  helperText={errors.pan?.message}
-                  {...register('pan')}
-                  disabled={loading}
-                  slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
-                />
-              </Grid>
-
-              <Grid size={12}>
-                <InputField
-                  label="Address"
-                  placeholder="Street address, business park..."
-                  error={!!errors.address}
-                  helperText={errors.address?.message}
-                  {...register('address')}
-                  disabled={loading}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <InputField
-                  label="City"
-                  placeholder="City"
-                  error={!!errors.city}
-                  helperText={errors.city?.message}
-                  {...register('city')}
-                  disabled={loading}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <InputField
-                  label="State"
-                  placeholder="State"
-                  error={!!errors.state}
-                  helperText={errors.state?.message}
-                  {...register('state')}
-                  disabled={loading}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <InputField
-                  label="Pincode"
-                  placeholder="Pincode"
-                  error={!!errors.pincode}
-                  helperText={errors.pincode?.message}
-                  {...register('pincode')}
                   disabled={loading}
                 />
               </Grid>
@@ -237,13 +188,81 @@ export const SetupPage: React.FC = () => {
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <InputField
+                  label="GSTIN"
+                  placeholder="e.g. 27AAAAA1111A1Z1"
+                  error={!!errors.gstin}
+                  helperText={errors.gstin?.message}
+                  {...register('gstin')}
+                  disabled={loading}
+                  slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <InputField
+                  label="PAN"
+                  placeholder="e.g. AAAAA1111A"
+                  error={!!errors.pan}
+                  helperText={errors.pan?.message}
+                  {...register('pan')}
+                  disabled={loading}
+                  slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <InputField
                   label="Company Phone"
                   placeholder="10-15 digit number"
                   error={!!errors.phone}
                   helperText={errors.phone?.message}
                   {...register('phone')}
+                  disabled={loading}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InputField
+                  label="Address"
+                  placeholder="Street address, business park..."
+                  error={!!errors.address}
+                  helperText={errors.address?.message}
+                  {...register('address')}
+                  disabled={loading}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 2 }}>
+                <InputField
+                  label="City"
+                  placeholder="City"
+                  error={!!errors.city}
+                  helperText={errors.city?.message}
+                  {...register('city')}
+                  disabled={loading}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 2 }}>
+                <InputField
+                  label="State"
+                  placeholder="State"
+                  error={!!errors.state}
+                  helperText={errors.state?.message}
+                  {...register('state')}
+                  disabled={loading}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 2 }}>
+                <InputField
+                  label="Pincode"
+                  placeholder="Pincode"
+                  error={!!errors.pincode}
+                  helperText={errors.pincode?.message}
+                  {...register('pincode')}
                   disabled={loading}
                 />
               </Grid>
@@ -260,7 +279,7 @@ export const SetupPage: React.FC = () => {
                 </Typography>
               </Grid>
 
-              <Grid size={12}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <InputField
                   label="Admin Name"
                   placeholder="Full name of administrator"
@@ -271,7 +290,7 @@ export const SetupPage: React.FC = () => {
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <InputField
                   label="Admin Email"
                   placeholder="admin@company.com"
@@ -283,7 +302,7 @@ export const SetupPage: React.FC = () => {
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <InputField
                   label="Admin Phone (Optional)"
                   placeholder="10-15 digit number"
@@ -294,7 +313,7 @@ export const SetupPage: React.FC = () => {
                 />
               </Grid>
 
-              <Grid size={12}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <PasswordField
                   label="Password"
                   placeholder="Choose a strong password"
@@ -306,7 +325,7 @@ export const SetupPage: React.FC = () => {
                 <PasswordStrengthMeter password={watchedPassword} />
               </Grid>
 
-              <Grid size={12}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <PasswordField
                   label="Confirm Password"
                   placeholder="Confirm password"
@@ -319,8 +338,25 @@ export const SetupPage: React.FC = () => {
 
               <Grid size={12} sx={{ mt: 3 }}>
                 <PrimaryButton type="submit" fullWidth size="large" loading={loading}>
-                  Initialize Application
+                  Register
                 </PrimaryButton>
+              </Grid>
+
+              {/* Login Redirect Link */}
+              <Grid size={12}>
+                <Box sx={{ mt: 2, textAlign: 'center' }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Already have an account?{' '}
+                    <Link
+                      component={RouterLink}
+                      to="/login"
+                      color="primary"
+                      sx={{ fontWeight: 700, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
+                    >
+                      Sign In Here
+                    </Link>
+                  </Typography>
+                </Box>
               </Grid>
             </Grid>
           </form>

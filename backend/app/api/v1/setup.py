@@ -19,25 +19,14 @@ router = APIRouter()
     "/",
     response_model=SetupResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Initialize the application (first-time setup)",
+    summary="Register a new Company and Admin user",
     description=(
-        "Create the first company profile and administrative user. "
-        "This endpoint is public ONLY when the database is completely uninitialized "
-        "(zero companies and zero users). Once initialized, it returns a 403 Forbidden error "
-        "and is permanently disabled."
+        "Register a new company profile and administrative user."
     ),
     responses={
         201: {
-            "description": "Application initialized successfully.",
+            "description": "Company registered successfully.",
             "model": SetupResponse,
-        },
-        403: {
-            "description": "Application has already been initialized.",
-            "content": {
-                "application/json": {
-                    "example": {"detail": "Application has already been initialized."}
-                }
-            },
         },
     },
 )
@@ -46,20 +35,8 @@ async def initialize_app(
     db: AsyncSession = Depends(get_db),
 ) -> SetupResponse | JSONResponse:
     """
-    Perform first-time application setup by creating the initial company and admin user.
+    Perform company registration by creating the company and admin user.
     """
-    # 1. Enforce setup check: zero companies and zero users
-    company_count_res = await db.execute(select(func.count(Company.id)))
-    company_count = company_count_res.scalar() or 0
-
-    user_count_res = await db.execute(select(func.count(User.id)))
-    user_count = user_count_res.scalar() or 0
-
-    if company_count > 0 or user_count > 0:
-        return JSONResponse(
-            status_code=status.HTTP_403_FORBIDDEN,
-            content={"detail": "Application has already been initialized."},
-        )
 
     # 2. Perform initialization logic
     service = SetupService()

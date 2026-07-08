@@ -76,7 +76,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, illustrationTy
       <Grid container sx={{ flexGrow: 1, minHeight: '100vh' }}>
         {/* LEFT COLUMN: Illustrations & Features List (Desktop only) */}
         <Grid
-          size={{ md: 6.5 }}
+          size={{ md: 5, lg: 5.5 }}
           sx={{
             display: { xs: 'none', md: 'flex' },
             flexDirection: 'column',
@@ -193,7 +193,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, illustrationTy
 
         {/* RIGHT COLUMN: Action panels */}
         <Grid
-          size={{ xs: 12, md: 5.5 }}
+          size={{ xs: 12, md: 7, lg: 6.5 }}
           sx={{
             display: 'flex',
             flexDirection: 'column',
@@ -202,7 +202,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, illustrationTy
             p: { xs: 3, sm: 6 },
           }}
         >
-          <Container maxWidth="xs" sx={{ p: 0, width: '100%' }}>
+          <Container maxWidth="md" sx={{ p: 0, width: '100%' }}>
             {/* Header logo for mobile */}
             <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.5, mb: 4, mt: 2 }}>
               <Box

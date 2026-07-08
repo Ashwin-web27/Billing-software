@@ -79,14 +79,15 @@ export const LoginPage: React.FC = () => {
   return (
     <AuthLayout illustrationType="login">
       <Paper
-        elevation={4}
+        elevation={0}
         sx={{
-          borderRadius: '18px',
+          borderRadius: '24px',
           overflow: 'hidden',
-          backgroundColor: 'background.paper',
+          backgroundColor: (t) => t.palette.mode === 'dark' ? 'rgba(15, 23, 42, 0.6)' : 'rgba(255, 255, 255, 0.7)',
+          backdropFilter: 'blur(16px)',
           border: '1px solid',
-          borderColor: 'divider',
-          boxShadow: (t) => t.shadows[4],
+          borderColor: (t) => t.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.5)',
+          boxShadow: (t) => t.palette.mode === 'dark' ? '0 16px 40px rgba(0,0,0,0.5)' : '0 16px 40px rgba(37,99,235,0.08)',
         }}
       >
         <CardContent sx={{ p: 4 }}>
@@ -183,14 +184,14 @@ export const LoginPage: React.FC = () => {
           {/* Setup Redirect Link */}
           <Box sx={{ mt: 3.5, textAlign: 'center' }}>
             <Typography variant="caption" color="text.secondary">
-              First time deploying?{' '}
+              Don't have an account?{' '}
               <Link
                 component={RouterLink}
                 to="/setup"
                 color="primary"
                 sx={{ fontWeight: 700, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
               >
-                Launch Initial Setup
+                Register Company
               </Link>
             </Typography>
           </Box>
