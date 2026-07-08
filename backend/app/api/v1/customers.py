@@ -9,8 +9,13 @@ from app.core.exceptions import NotFoundException
 from app.dependencies.db import get_db
 from app.models.company import User
 from app.repositories.customer_repository import CustomerRepository
-from app.schemas.customer import CustomerCreate, CustomerResponse, CustomerUpdate
-from app.schemas.pagination import PaginatedResponse, PaginationParams
+from app.schemas.customer import (
+    CustomerCreate,
+    CustomerResponse,
+    CustomerUpdate,
+    CustomerListResponse,
+)
+from app.schemas.pagination import PaginationParams
 from app.services.customer_service import CustomerService
 
 router = APIRouter()
@@ -18,15 +23,18 @@ router = APIRouter()
 
 @router.get(
     "/",
-    response_model=PaginatedResponse[CustomerResponse],
+    response_model=CustomerListResponse,
     summary="List, search and filter customers",
 )
 async def list_customers(
     params: PaginationParams = Depends(),
-    company_id: Optional[uuid.UUID] = Query(None, description="Filter by company ID"),
+    status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (ACTIVE/INACTIVE)"),
+    customer_type: Optional[str] = Query(None, description="Filter by type (Business/Individual)"),
+    customer_category: Optional[str] = Query(None, description="Filter by category (B2B/B2C/Export/SEZ)"),
+    billing_state: Optional[str] = Query(None, description="Filter by billing state"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(RequireStaff),
-) -> PaginatedResponse[CustomerResponse]:
+) -> CustomerListResponse:
     """
     List customers with pagination, search, and sorting.
     """
@@ -36,16 +44,25 @@ async def list_customers(
         db,
         skip=params.skip,
         limit=params.page_size,
-        company_id=company_id,
+        company_id=current_user.company_id,
         search=params.search,
+        status=status_filter,
+        customer_type=customer_type,
+        customer_category=customer_category,
+        billing_state=billing_state,
         sort_by=params.sort_by,
         sort_order=params.sort_order,
     )
-    return PaginatedResponse.create(
+    
+    import math
+    total_pages = math.ceil(total / params.page_size) if params.page_size > 0 else 0
+
+    return CustomerListResponse(
         items=[CustomerResponse.model_validate(i) for i in items],
         total=total,
         page=params.page,
         page_size=params.page_size,
+        total_pages=total_pages
     )
 
 
@@ -63,7 +80,7 @@ async def get_customer_by_id(
     repo = CustomerRepository()
     service = CustomerService(repo)
     customer = await service.get_by_id(db, id)
-    if not customer:
+    if not customer or customer.company_id != current_user.company_id:
         raise NotFoundException("Customer not found.")
     return CustomerResponse.model_validate(customer)
 
@@ -80,9 +97,12 @@ async def create_customer(
     current_user: User = Depends(RequireStaff),
 ) -> CustomerResponse:
     """Create a new customer."""
+    # Force the company_id to the user's company
+    obj_in.company_id = current_user.company_id
+    
     repo = CustomerRepository()
     service = CustomerService(repo)
-    customer = await service.create_customer(db, obj_in=obj_in)
+    customer = await service.create_customer(db, obj_in=obj_in, created_by=current_user.id)
     return CustomerResponse.model_validate(customer)
 
 
@@ -101,9 +121,9 @@ async def update_customer(
     repo = CustomerRepository()
     service = CustomerService(repo)
     customer = await service.get_by_id(db, id)
-    if not customer:
+    if not customer or customer.company_id != current_user.company_id:
         raise NotFoundException("Customer not found.")
-    updated = await service.update_customer(db, db_obj=customer, obj_in=obj_in)
+    updated = await service.update_customer(db, db_obj=customer, obj_in=obj_in, updated_by=current_user.id)
     return CustomerResponse.model_validate(updated)
 
 
@@ -120,5 +140,8 @@ async def delete_customer(
     """Delete a customer. Only admins can delete."""
     repo = CustomerRepository()
     service = CustomerService(repo)
+    customer = await service.get_by_id(db, id)
+    if not customer or customer.company_id != current_user.company_id:
+        raise NotFoundException("Customer not found.")
     deleted = await service.delete_customer(db, id=id)
     return CustomerResponse.model_validate(deleted)

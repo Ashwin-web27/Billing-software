@@ -32,6 +32,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    Integer,
 )
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, TIMESTAMP, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -46,7 +47,7 @@ from app.db.base import (
 )
 
 if TYPE_CHECKING:
-    from app.models.company import Company
+    from app.models.company import Company, User
     from app.models.inventory import Product
 
 
@@ -115,9 +116,8 @@ class TaxRate(Base):
 class Customer(Base):
     """
     Maps to the ``customers`` table.
-
-    Customer records associated with a company, used in quotations
-    and invoices. State field is critical for GST intra/inter-state logic.
+    Enforces GSTIN, PAN, Pincode, and other validations, along with
+    uniqueness of customer_code, gstin, phone, and email within the company.
     """
 
     __tablename__ = "customers"
@@ -131,18 +131,48 @@ class Customer(Base):
             name="chk_customers_pan",
         ),
         CheckConstraint(
-            r"pincode IS NULL OR pincode ~ '^\d{6}$'",
-            name="chk_customers_pincode",
+            r"billing_pincode ~ '^\d{6}$'",
+            name="chk_customers_billing_pincode",
+        ),
+        CheckConstraint(
+            r"shipping_pincode IS NULL OR shipping_pincode ~ '^\d{6}$'",
+            name="chk_customers_shipping_pincode",
         ),
         CheckConstraint(
             "credit_limit >= 0",
             name="chk_customers_credit_limit",
         ),
+        CheckConstraint(
+            "credit_days >= 0",
+            name="chk_customers_credit_days",
+        ),
+        CheckConstraint(
+            "customer_type IN ('Business', 'Individual')",
+            name="chk_customers_customer_type",
+        ),
+        CheckConstraint(
+            "customer_category IN ('B2B', 'B2C', 'Export', 'SEZ')",
+            name="chk_customers_customer_category",
+        ),
+        CheckConstraint(
+            "status IN ('ACTIVE', 'INACTIVE')",
+            name="chk_customers_status",
+        ),
+        # Scoped uniqueness constraints (unique within a company)
+        UniqueConstraint("company_id", "customer_code", name="uq_customers_company_code"),
+        UniqueConstraint("company_id", "gstin", name="uq_customers_company_gstin"),
+        UniqueConstraint("company_id", "phone", name="uq_customers_company_phone"),
+        UniqueConstraint("company_id", "email", name="uq_customers_company_email"),
+        
+        # Indexes for searching, filtering, and company isolation
         Index("idx_customers_company_id", "company_id"),
-        Index("idx_customers_gstin", "gstin"),
-        Index("idx_customers_state", "state"),
+        Index("idx_customers_customer_code", "customer_code"),
         Index("idx_customers_customer_name", "customer_name"),
+        Index("idx_customers_gstin", "gstin"),
+        Index("idx_customers_billing_state", "billing_state"),
         Index("idx_customers_email", "email"),
+        Index("idx_customers_phone", "phone"),
+        Index("idx_customers_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -155,23 +185,74 @@ class Customer(Base):
         ForeignKey("company.id", onupdate="CASCADE", ondelete="RESTRICT"),
         nullable=False,
     )
+    customer_code: Mapped[str] = mapped_column(String(100), nullable=False, default=lambda: f"TEMP-{uuid.uuid4().hex[:8]}")
     customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    business_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    contact_person: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    
+    # Contact Information
+    phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
+    alternate_phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(CITEXT, nullable=True)
+    website: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    
+    # Tax Information
     gstin: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
     pan: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
-    contact_person: Mapped[Optional[str]] = mapped_column(
-        String(255), nullable=True
-    )
-    email: Mapped[Optional[str]] = mapped_column(CITEXT, nullable=True)
-    phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
-    billing_address: Mapped[str] = mapped_column(Text, nullable=False)
-    shipping_address: Mapped[Optional[str]] = mapped_column(
-        Text, nullable=True
-    )
-    city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    state: Mapped[str] = mapped_column(String(100), nullable=False)
-    pincode: Mapped[Optional[str]] = mapped_column(String(6), nullable=True)
+    customer_type: Mapped[str] = mapped_column(String(50), nullable=False, server_default="Business", default="Business")
+    customer_category: Mapped[str] = mapped_column(String(50), nullable=False, server_default="B2B", default="B2B")
+    gst_treatment: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    reverse_charge: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    
+    # Billing Address
+    billing_address_line1: Mapped[str] = mapped_column(String(255), nullable=False, default="Unknown Address")
+    billing_address_line2: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    billing_city: Mapped[str] = mapped_column(String(100), nullable=False, default="Unknown")
+    billing_district: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    billing_state: Mapped[str] = mapped_column(String(100), nullable=False, default="Maharashtra")
+    billing_pincode: Mapped[str] = mapped_column(String(6), nullable=False, default="400001")
+    billing_country: Mapped[str] = mapped_column(String(100), nullable=False, server_default="India", default="India")
+    
+    # Shipping Address
+    same_as_billing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    shipping_address_line1: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    shipping_address_line2: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    shipping_city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    shipping_district: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    shipping_state: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    shipping_pincode: Mapped[Optional[str]] = mapped_column(String(6), nullable=True)
+    shipping_country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, server_default="India")
+    
+    # Financial Information
     credit_limit: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(14, 2), nullable=True, server_default="0.00"
+    )
+    credit_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    opening_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    outstanding_balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    payment_terms: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    
+    # Other Information
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    internal_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    
+    # Status
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE", server_default="ACTIVE")
+    
+    # Audit Fields
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
@@ -188,6 +269,12 @@ class Customer(Base):
     company: Mapped["Company"] = relationship(
         "Company", back_populates="customers"
     )
+    creator: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[created_by]
+    )
+    updater: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[updated_by]
+    )
     quotations: Mapped[List["Quotation"]] = relationship(
         "Quotation", back_populates="customer", lazy="selectin"
     )
@@ -197,9 +284,41 @@ class Customer(Base):
 
     def __repr__(self) -> str:
         return (
-            f"<Customer(id={self.id}, name={self.customer_name!r}, "
-            f"state={self.state!r})>"
+            f"<Customer(id={self.id}, code={self.customer_code!r}, name={self.customer_name!r}, "
+            f"state={self.billing_state!r})>"
         )
+
+    @property
+    def billing_address(self) -> str:
+        return self.billing_address_line1
+
+    @billing_address.setter
+    def billing_address(self, value: str) -> None:
+        self.billing_address_line1 = value
+
+    @property
+    def state(self) -> str:
+        return self.billing_state
+
+    @state.setter
+    def state(self, value: str) -> None:
+        self.billing_state = value
+
+    @property
+    def pincode(self) -> Optional[str]:
+        return self.billing_pincode
+
+    @pincode.setter
+    def pincode(self, value: Optional[str]) -> None:
+        self.billing_pincode = value or ""
+
+    @property
+    def city(self) -> Optional[str]:
+        return self.billing_city
+
+    @city.setter
+    def city(self, value: Optional[str]) -> None:
+        self.billing_city = value or ""
 
 
 class Quotation(Base):

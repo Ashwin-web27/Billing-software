@@ -17,12 +17,12 @@ import { NotFoundPage } from '../pages/ErrorPages';
 import {
   DashboardPage,
   ProductsPage,
-  CustomersPage,
   VendorsPage,
   ReportsPage,
   CompanySettingsPage,
   UserManagementPage,
 } from '../pages/Placeholders';
+import { CustomersPage } from '../pages/CustomersPage';
 
 export const router = createBrowserRouter([
   // Fallback Route: Redirect to dashboard if logged in, otherwise login

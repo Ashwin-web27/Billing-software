@@ -3,35 +3,9 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.invoicing import Customer, Invoice
+from app.models.invoicing import Invoice
 from app.repositories.base import BaseRepository
-
-
-class CustomerRepository(BaseRepository[Customer]):
-    """
-    Repository for Customer entity operations.
-    """
-
-    def __init__(self):
-        super().__init__(Customer)
-
-    async def get_by_gstin(self, db: AsyncSession, gstin: str) -> Optional[Customer]:
-        """
-        Retrieve a customer by their unique GSTIN.
-        """
-        result = await db.execute(
-            select(self.model).filter(self.model.gstin == gstin)
-        )
-        return result.scalars().first()
-
-    async def get_by_email(self, db: AsyncSession, email: str) -> Optional[Customer]:
-        """
-        Retrieve a customer by email.
-        """
-        result = await db.execute(
-            select(self.model).filter(self.model.email == email)
-        )
-        return result.scalars().first()
+from app.repositories.customer_repository import CustomerRepository
 
 
 class InvoiceRepository(BaseRepository[Invoice]):
