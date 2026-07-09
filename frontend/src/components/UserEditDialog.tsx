@@ -166,18 +166,13 @@ export const UserEditDialog: React.FC<UserEditDialogProps> = ({
 
             <Grid size={{ xs: 12, sm: 6 }}>
               <InputField
-                select
-                label="Role"
+                label="Custom Role"
+                placeholder="e.g. Sales, Billing, Store Keeper"
                 error={!!errors.role}
                 helperText={errors.role?.message}
                 {...register('role')}
                 disabled={loading}
-              >
-                <MenuItem value="ADMIN">ADMIN</MenuItem>
-                <MenuItem value="MANAGER">MANAGER</MenuItem>
-                <MenuItem value="ACCOUNTANT">ACCOUNTANT</MenuItem>
-                <MenuItem value="STAFF">STAFF</MenuItem>
-              </InputField>
+              />
             </Grid>
 
             <Grid size={{ xs: 12, sm: 6 }}>

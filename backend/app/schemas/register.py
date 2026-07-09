@@ -2,6 +2,8 @@
 Pydantic schemas for the staff registration module.
 """
 
+from typing import List
+
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.schemas.company import _validate_phone
@@ -21,6 +23,7 @@ class RegisterRequest(BaseModel):
     phone: str = Field(..., description="Unique phone number of the staff member (10-15 digits)")
     password: str = Field(..., min_length=8, description="Login password (minimum 8 characters)")
     role: str = Field("STAFF", min_length=1, max_length=100, description="Role of the registered user")
+    visible_pages: List[str] = Field(default_factory=list, description="Dashboard pages visible to this user")
 
     @field_validator("phone")
     @classmethod

@@ -30,6 +30,7 @@ from sqlalchemy import (
     Integer,
 )
 from sqlalchemy.dialects.postgresql import CITEXT, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import (
@@ -261,6 +262,12 @@ class User(Base):
         String(100),
         nullable=False,
         server_default="STAFF",
+    )
+    visible_pages: Mapped[List[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default="[]",
     )
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, name="user_status", create_type=False),
