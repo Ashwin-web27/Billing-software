@@ -6,13 +6,23 @@ import {
   FileBarChart2 as ReportsIcon,
   Building as CompanyIcon,
   Percent,
+  FileText,
+  Receipt,
+  ShoppingCart,
+  CreditCard,
+  Wallet,
 } from 'lucide-react';
 
 export const visiblePages = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Products', path: '/products', icon: ProductIcon },
+  { label: 'Quotations', path: '/quotations', icon: FileText },
+  { label: 'Invoices', path: '/invoices', icon: Receipt },
+  { label: 'Purchase Orders', path: '/purchase-orders', icon: ShoppingCart },
   { label: 'Customers', path: '/customers', icon: CustomersIcon },
   { label: 'Vendors', path: '/vendors', icon: VendorsIcon },
+  { label: 'Payments', path: '/payments', icon: CreditCard },
+  { label: 'Expenses', path: '/expenses', icon: Wallet },
   { label: 'Reports', path: '/reports', icon: ReportsIcon },
   { label: 'Company Settings', path: '/company', icon: CompanyIcon },
   { label: 'Tax Configuration', path: '/taxes', icon: Percent },
