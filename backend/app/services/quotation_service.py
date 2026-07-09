@@ -1,5 +1,6 @@
 import math
 import uuid
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Sequence
 
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictException, NotFoundException, ValidationException
 from app.core.logging import get_logger
 from app.db.base import QuotationStatus
-from app.models.invoicing import Quotation, QuotationItem
+from app.models.invoicing import Quotation, QuotationItem, Invoice
 from app.repositories.company import CompanyRepository
 from app.repositories.customer_repository import CustomerRepository
 from app.repositories.product_repository import ProductRepository
@@ -18,6 +19,7 @@ from app.schemas.quotation import (
     QuotationItemCreate,
     QuotationStatusUpdate,
     QuotationUpdate,
+    QuotationConvertRequest,
 )
 from app.services.base import BaseService
 
@@ -223,6 +225,19 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
         )
 
         created = await self.repository.create(db, obj_in=quotation)
+
+        # Log QUOTATION_CREATED action to audit log
+        from app.repositories.audit_repository import AuditRepository
+        await AuditRepository().create(
+            db,
+            user_id=user_id,
+            company_id=created.company_id,
+            action="QUOTATION_CREATED",
+            entity_type="Quotation",
+            entity_id=str(created.id),
+            details={"quotation_number": created.quotation_number}
+        )
+
         logger.info(
             "quotation_created",
             quotation_number=created.quotation_number,
@@ -299,6 +314,18 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
         db_obj.updated_by = user_id
         db.add(db_obj)
         await db.flush()
+
+        # Log QUOTATION_UPDATED action to audit log
+        from app.repositories.audit_repository import AuditRepository
+        await AuditRepository().create(
+            db,
+            user_id=user_id,
+            company_id=db_obj.company_id,
+            action="QUOTATION_UPDATED",
+            entity_type="Quotation",
+            entity_id=str(db_obj.id),
+            details={"quotation_number": db_obj.quotation_number}
+        )
 
         logger.info(
             "quotation_updated",
@@ -383,3 +410,107 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
             search=search,
         )
         return items, total
+
+    async def convert_to_invoice(
+        self,
+        db: AsyncSession,
+        *,
+        id: uuid.UUID,
+        user_id: Optional[uuid.UUID] = None,
+        obj_in: Optional[QuotationConvertRequest] = None,
+    ) -> Invoice:
+        """
+        Convert an ACCEPTED quotation to a finalized Sales Invoice.
+        This operation links the entities, copies items, updates stock,
+        changes status, and records audit trail events within a single transaction.
+        """
+        from app.db.base import InvoiceStatus
+        from app.models.invoicing import Invoice
+        from app.schemas.invoice import InvoiceCreate, InvoiceItemCreate
+        from app.services.invoice_service import InvoiceService
+        from app.repositories.invoice_repository import InvoiceRepository
+
+        # 1. Fetch quotation with items
+        quotation = await self.repository.get_by_id(db, id)
+        if not quotation:
+            raise NotFoundException("Quotation not found.")
+
+        # 2. Lifecycle guards: must be ACCEPTED, cannot convert twice
+        if quotation.status == QuotationStatus.CONVERTED:
+            raise ValidationException("This quotation has already been converted to an invoice.")
+        if quotation.status != QuotationStatus.ACCEPTED:
+            raise ValidationException("Only ACCEPTED quotations can be converted to invoices.")
+
+        invoice_repo = InvoiceRepository()
+        invoice_service = InvoiceService(invoice_repo)
+
+        # Determine due date
+        due_date = None
+        if obj_in and obj_in.due_date:
+            due_date = obj_in.due_date
+        elif quotation.valid_until:
+            due_date = quotation.valid_until
+        else:
+            due_date = date.today() + timedelta(days=30)
+
+        notes = obj_in.notes if (obj_in and obj_in.notes) else quotation.notes
+
+        # Create the Invoice object
+        # Copy items from quotation
+        items_data = [
+            InvoiceItemCreate(
+                product_id=qi.product_id,
+                quantity=qi.quantity,
+                unit_price=qi.unit_price,
+            )
+            for qi in quotation.items
+        ]
+
+        customer = await self.customer_repo.get_by_id(db, quotation.customer_id)
+        place_of_supply = customer.state if customer else None
+
+        invoice_in = InvoiceCreate(
+            company_id=quotation.company_id,
+            customer_id=quotation.customer_id,
+            quotation_id=quotation.id,
+            invoice_date=date.today(),
+            due_date=due_date,
+            status=InvoiceStatus.FINALIZED,  # Create as FINALIZED to trigger stock reduction & ledger
+            discount=quotation.discount_amount,
+            place_of_supply=place_of_supply,
+            notes=notes,
+            items=items_data,
+        )
+
+        # Call create_invoice which will handle sequential invoice number generation,
+        # tax calculation, stock reduction (skipping service items), and write INVOICE_CREATED audit.
+        invoice = await invoice_service.create_invoice(db, obj_in=invoice_in, user_id=user_id)
+        invoice.quotation = quotation
+
+        # 4. Update the Quotation model
+        quotation.status = QuotationStatus.CONVERTED
+        quotation.invoice_id = invoice.id
+        quotation.converted_at = datetime.now(timezone.utc)
+        quotation.converted_by = user_id
+        db.add(quotation)
+
+        # 5. Log QUOTATION_CONVERTED action to audit log
+        from app.repositories.audit_repository import AuditRepository
+        await AuditRepository().create(
+            db,
+            user_id=user_id,
+            company_id=quotation.company_id,
+            action="QUOTATION_CONVERTED",
+            entity_type="Quotation",
+            entity_id=str(quotation.id),
+            details={"quotation_number": quotation.quotation_number, "invoice_id": str(invoice.id)}
+        )
+
+        await db.flush()
+        logger.info(
+            "quotation_converted",
+            quotation_id=str(quotation.id),
+            invoice_id=str(invoice.id),
+            invoice_number=invoice.invoice_number,
+        )
+        return invoice

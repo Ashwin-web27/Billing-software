@@ -13,4 +13,10 @@ export interface DashboardMetrics {
   low_stock_products_count: number;
   monthly_revenue: number;
   monthly_profit: number;
+  total_quotations?: number;
+  accepted_quotations?: number;
+  converted_quotations?: number;
+  conversion_rate?: number;
+  revenue_from_quotations?: number;
+  pending_quotations?: number;
 }

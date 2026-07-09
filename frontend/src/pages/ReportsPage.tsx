@@ -18,6 +18,7 @@ import {
   Stack,
   LinearProgress,
   MenuItem,
+  Chip,
 } from '@mui/material';
 import {
   Download,
@@ -28,6 +29,7 @@ import {
   Layers,
   ArrowUpRight,
   Package,
+  RotateCw,
 } from 'lucide-react';
 import { useSnackbar as useFeedbackSnackbar } from '../components/Feedback';
 import {
@@ -36,6 +38,7 @@ import {
   useInventoryReport,
   useGstReport,
   useProfitLossReport,
+  useQuotationReport,
 } from '../hooks/useReports';
 import { PremiumCard } from '../components/Display';
 import { reportApi } from '../api/report.api';
@@ -89,6 +92,11 @@ export const ReportsPage: React.FC = () => {
   });
 
   const { data: profitLoss, isLoading: plLoading } = useProfitLossReport({
+    from_date: fromDate || undefined,
+    to_date: toDate || undefined,
+  });
+
+  const { data: quotationReport, isLoading: quotationLoading } = useQuotationReport({
     from_date: fromDate || undefined,
     to_date: toDate || undefined,
   });
@@ -150,6 +158,7 @@ export const ReportsPage: React.FC = () => {
           <Tab label="Inventory Valuation" icon={<Package size={16} />} iconPosition="start" sx={{ fontWeight: 700, py: 2 }} />
           <Tab label="Indian GST (GSTR)" icon={<Percent size={16} />} iconPosition="start" sx={{ fontWeight: 700, py: 2 }} />
           <Tab label="Profit & Loss" icon={<TrendingUp size={16} />} iconPosition="start" sx={{ fontWeight: 700, py: 2 }} />
+          <Tab label="Quotation Conversion" icon={<RotateCw size={16} />} iconPosition="start" sx={{ fontWeight: 700, py: 2 }} />
         </Tabs>
       </PremiumCard>
 
@@ -657,6 +666,113 @@ export const ReportsPage: React.FC = () => {
                             {formatCurrency(profitLoss.net_profit)}
                           </TableCell>
                         </TableRow>
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </PremiumCard>
+              </>
+            )}
+          </Stack>
+        )}
+
+        {/* 6. QUOTATION CONVERSION REPORT */}
+        {activeTab === 5 && (
+          <Stack spacing={3}>
+            {quotationLoading && <LinearProgress />}
+            {quotationReport && (
+              <>
+                <Grid container spacing={3}>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <PremiumCard sx={{ p: 3, textAlign: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Total Quotations</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, mt: 1 }}>{quotationReport.total_quotations}</Typography>
+                    </PremiumCard>
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <PremiumCard sx={{ p: 3, textAlign: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Converted Quotations</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, color: 'success.main' }}>
+                        {quotationReport.converted_quotations}
+                      </Typography>
+                    </PremiumCard>
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <PremiumCard sx={{ p: 3, textAlign: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Conversion Rate</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, color: 'secondary.main' }}>
+                        {quotationReport.total_quotations > 0 ? Math.round((quotationReport.converted_quotations / quotationReport.total_quotations) * 100) : 0}%
+                      </Typography>
+                    </PremiumCard>
+                  </Grid>
+                  <Grid size={{ xs: 12, md: 3 }}>
+                    <PremiumCard sx={{ p: 3, textAlign: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Converted Revenue</Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, color: 'primary.main' }}>
+                        {formatCurrency(quotationReport.converted_value)}
+                      </Typography>
+                    </PremiumCard>
+                  </Grid>
+                </Grid>
+
+                <PremiumCard sx={{ p: 3 }}>
+                  <Typography variant="h6" sx={{ fontWeight: 800, mb: 2 }}>Conversion by Customers</Typography>
+                  <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '12px' }}>
+                    <Table size="small">
+                      <TableHead sx={{ bgcolor: 'action.hover' }}>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>Customer Name</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>Quotations Sent</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>Total Value</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {quotationReport.customer_wise_summary.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={3} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                              No conversion data found for the selected date range.
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          quotationReport.customer_wise_summary.map((item) => (
+                            <TableRow key={item.customer_id}>
+                              <TableCell>{item.customer_name}</TableCell>
+                              <TableCell align="right">{item.quotation_count}</TableCell>
+                              <TableCell align="right" sx={{ fontWeight: 600 }}>{formatCurrency(item.total_amount)}</TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </PremiumCard>
+
+                <PremiumCard sx={{ p: 3 }}>
+                  <Typography variant="h6" sx={{ fontWeight: 800, mb: 2 }}>Conversion Trends (Monthly)</Typography>
+                  <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '12px' }}>
+                    <Table size="small">
+                      <TableHead sx={{ bgcolor: 'action.hover' }}>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>Month</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>Quotations Created</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>Total Volume</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {quotationReport.monthly_summary.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={3} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                              No monthly trends data found.
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          quotationReport.monthly_summary.map((item) => (
+                            <TableRow key={item.month}>
+                              <TableCell>{item.month}</TableCell>
+                              <TableCell align="right">{item.quotation_count}</TableCell>
+                              <TableCell align="right" sx={{ fontWeight: 600 }}>{formatCurrency(item.total_amount)}</TableCell>
+                            </TableRow>
+                          ))
+                        )}
                       </TableBody>
                     </Table>
                   </TableContainer>

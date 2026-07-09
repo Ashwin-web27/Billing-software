@@ -33,7 +33,8 @@ class InvoiceRepository(BaseRepository[Invoice]):
         self, db: AsyncSession, invoice_date: date, company_id: Optional[uuid.UUID] = None
     ) -> str:
         """
-        Generate chronological invoice number using company settings: [Prefix]-YYYYMMDD-XXXX.
+        Generate chronological invoice number using company settings: [Prefix]-XXXXXX.
+        Defaults to INV-000001 format and ensures no duplicate invoice numbers.
         """
         invoice_prefix = "INV-"
         start_num = 1
@@ -48,27 +49,30 @@ class InvoiceRepository(BaseRepository[Invoice]):
                 if company.auto_increment_number:
                     start_num = company.auto_increment_number
 
-        date_str = invoice_date.strftime("%Y%m%d")
-        prefix = f"{invoice_prefix}{date_str}-"
+        prefix = f"{invoice_prefix}"
 
         result = await db.execute(
             select(self.model.invoice_number)
             .filter(self.model.invoice_number.like(f"{prefix}%"))
-            .order_by(self.model.invoice_number.desc())
-            .limit(1)
         )
-        last = result.scalar()
+        invoice_numbers = result.scalars().all()
 
-        if last:
+        max_seq = start_num - 1
+        for num in invoice_numbers:
+            if "-" in num:
+                seq_str = num.split("-")[-1]
+            else:
+                seq_str = num[len(prefix):]
+
             try:
-                seq_str = last.split("-")[-1]
-                next_seq = int(seq_str) + 1
-            except (ValueError, IndexError):
-                next_seq = start_num
-        else:
-            next_seq = start_num
+                val = int(seq_str)
+                if val > max_seq:
+                    max_seq = val
+            except ValueError:
+                continue
 
-        return f"{prefix}{next_seq:04d}"
+        next_seq = max_seq + 1
+        return f"{prefix}{next_seq:06d}"
 
     async def get_paginated(
         self,

@@ -73,3 +73,18 @@ export const useDeleteQuotation = () => {
     },
   });
 };
+
+export const useConvertQuotation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data?: { due_date?: string; notes?: string } }) =>
+      quotationApi.convertToInvoice(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      queryClient.invalidateQueries({ queryKey: ['quotation', variables.id] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['report-quotations'] });
+    },
+  });
+};

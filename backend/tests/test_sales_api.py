@@ -149,9 +149,10 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
     quote_intra_data = {
         "company_id": str(company.id),
         "customer_id": str(cust_intra_id),
-        "quote_date": "2026-07-07",
+        "quotation_date": "2026-07-07",
         "status": "DRAFT",
-        "discount": 0.00,
+        "discount_type": "FLAT",
+        "discount_value": 0.00,
         "items": [
             {"product_id": str(keyboard.id), "quantity": 2, "unit_price": 2500.00},
             {"product_id": str(monitor.id), "quantity": 1, "unit_price": 12000.00}
@@ -165,7 +166,7 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
     assert Decimal(q_json["cgst"]) == Decimal("1170.00")
     assert Decimal(q_json["sgst"]) == Decimal("1170.00")
     assert Decimal(q_json["igst"]) == Decimal("0.00")
-    assert Decimal(q_json["total_amount"]) == Decimal("19340.00")
+    assert Decimal(q_json["grand_total"]) == Decimal("19340.00")
 
     # Scenario B: Inter-state client (Maharashtra -> Gujarat) -> IGST
     # Items: 1 monitor @ 12000, discount 1000
@@ -176,9 +177,10 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
     quote_inter_data = {
         "company_id": str(company.id),
         "customer_id": str(cust_inter_id),
-        "quote_date": "2026-07-07",
+        "quotation_date": "2026-07-07",
         "status": "DRAFT",
-        "discount": 1000.00,
+        "discount_type": "FLAT",
+        "discount_value": 1000.00,
         "items": [
             {"product_id": str(monitor.id), "quantity": 1, "unit_price": 12000.00}
         ]
@@ -188,10 +190,10 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
     q_inter_json = q_inter_resp.json()
     q_inter_id = q_inter_json["id"]
     assert Decimal(q_inter_json["subtotal"]) == Decimal("12000.00")
-    assert Decimal(q_inter_json["igst"]) == Decimal("1440.00")
+    assert Decimal(q_inter_json["igst"]) == Decimal("1320.00")
     assert Decimal(q_inter_json["cgst"]) == Decimal("0.00")
     assert Decimal(q_inter_json["sgst"]) == Decimal("0.00")
-    assert Decimal(q_inter_json["total_amount"]) == Decimal("12440.00")
+    assert Decimal(q_inter_json["grand_total"]) == Decimal("12320.00")
 
     # 4. Convert Quotation to Invoice Flow
     invoice_from_quote_data = {
@@ -219,7 +221,7 @@ async def test_sales_and_billing_flow(client: AsyncClient, db_session: AsyncSess
     assert chk_q_resp.json()["status"] == "CONVERTED"
 
     # Verify that converted quotation cannot be modified
-    fail_upd_resp = await client.put(f"/api/v1/quotations/{q_intra_id}", json={"discount": 200.00}, headers=headers)
+    fail_upd_resp = await client.put(f"/api/v1/quotations/{q_intra_id}", json={"discount_value": 200.00}, headers=headers)
     assert fail_upd_resp.status_code == 422
 
     # Verify that converted quotation cannot be deleted

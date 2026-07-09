@@ -9,9 +9,6 @@ import {
   Button,
   Divider,
   LinearProgress,
-  List,
-  ListItem,
-  ListItemText,
   Chip,
 } from '@mui/material';
 import {
@@ -27,9 +24,9 @@ import {
   Plus,
   ArrowRight,
   Sparkles,
+  CheckCircle,
 } from 'lucide-react';
 import { useDashboard } from '../hooks/useDashboard';
-import { useProducts } from '../hooks/useProducts';
 import { PremiumCard } from '../components/Display';
 import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
@@ -45,10 +42,6 @@ export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, company } = useAuth();
   const { data: metrics, isLoading, isError } = useDashboard();
-  
-  // Also fetch products list to display any low-stock items if they exist
-  const { data: productData } = useProducts({ page: 1, page_size: 5, stock_availability: 'out_of_stock' });
-  const lowStockItems = productData?.items ?? [];
 
   if (isLoading) {
     return (
@@ -154,6 +147,75 @@ export const DashboardPage: React.FC = () => {
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
               Overheads, rent & utilities logged today
+            </Typography>
+          </PremiumCard>
+        </Grid>
+      </Grid>
+
+      {/* Quotation KPI metrics */}
+      <Typography variant="h6" sx={{ fontWeight: 800, mt: 3, mb: 1 }}>Quotation Conversion Analytics</Typography>
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <PremiumCard hoverEffect sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Total Quotations</Typography>
+                <Typography variant="h4" sx={{ mt: 1.5, fontWeight: 800 }}>
+                  {metrics.total_quotations || 0}
+                </Typography>
+              </Box>
+              <Avatar sx={{ bgcolor: 'primary.light', color: 'primary.dark', p: 1 }}><FileText size={22} /></Avatar>
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+              Accepted: {metrics.accepted_quotations || 0} | Pending: {metrics.pending_quotations || 0}
+            </Typography>
+          </PremiumCard>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <PremiumCard hoverEffect sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Converted Quotations</Typography>
+                <Typography variant="h4" sx={{ mt: 1.5, fontWeight: 800 }}>
+                  {metrics.converted_quotations || 0}
+                </Typography>
+              </Box>
+              <Avatar sx={{ bgcolor: 'success.light', color: 'success.dark', p: 1 }}><CheckCircle size={22} /></Avatar>
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+              Successfully promoted to Sales Invoices
+            </Typography>
+          </PremiumCard>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <PremiumCard hoverEffect sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Conversion Rate</Typography>
+                <Typography variant="h4" sx={{ mt: 1.5, fontWeight: 800 }}>
+                  {metrics.conversion_rate || '0.00'}%
+                </Typography>
+              </Box>
+              <Avatar sx={{ bgcolor: 'secondary.light', color: 'secondary.dark', p: 1 }}><TrendingUp size={22} /></Avatar>
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+              Quotations converted to invoices ratio
+            </Typography>
+          </PremiumCard>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <PremiumCard hoverEffect sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Box>
+                <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Converted Revenue</Typography>
+                <Typography variant="h4" sx={{ mt: 1.5, fontWeight: 800 }}>
+                  {formatCurrency(metrics.revenue_from_quotations || 0)}
+                </Typography>
+              </Box>
+              <Avatar sx={{ bgcolor: 'info.light', color: 'info.dark', p: 1 }}><IndianRupee size={22} /></Avatar>
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+              Sales pipeline value captured
             </Typography>
           </PremiumCard>
         </Grid>

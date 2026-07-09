@@ -6,10 +6,10 @@ from typing import Dict, Any
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.base import InvoiceStatus, PoStatus, ExpenseStatus
+from app.db.base import InvoiceStatus, PoStatus, ExpenseStatus, QuotationStatus
 from app.models.company import Expense, Vendor
 from app.models.inventory import Product, PurchaseOrder, StockLedger, PoItem
-from app.models.invoicing import Customer, Invoice, InvoiceItem, Payment
+from app.models.invoicing import Customer, Invoice, InvoiceItem, Payment, Quotation
 
 
 class DashboardRepository:
@@ -132,6 +132,19 @@ class DashboardRepository:
         # Monthly Profit = Monthly Revenue - Monthly COGS - Monthly Expenses
         monthly_profit = monthly_rev - monthly_cogs - monthly_exp
 
+        # 12. Quotation Metrics
+        total_quotations = await db.scalar(select(func.count(Quotation.id)).filter(Quotation.company_id == company_id)) or 0
+        accepted_quotations = await db.scalar(select(func.count(Quotation.id)).filter(Quotation.company_id == company_id, Quotation.status == QuotationStatus.ACCEPTED)) or 0
+        converted_quotations = await db.scalar(select(func.count(Quotation.id)).filter(Quotation.company_id == company_id, Quotation.status == QuotationStatus.CONVERTED)) or 0
+        pending_quotations = await db.scalar(select(func.count(Quotation.id)).filter(Quotation.company_id == company_id, Quotation.status.in_([QuotationStatus.DRAFT, QuotationStatus.SENT]))) or 0
+
+        if total_quotations > 0:
+            conversion_rate = Decimal(str(round((converted_quotations / total_quotations) * 100, 2)))
+        else:
+            conversion_rate = Decimal("0.00")
+
+        revenue_from_quotations = await db.scalar(select(func.coalesce(func.sum(Quotation.grand_total), 0)).filter(Quotation.company_id == company_id, Quotation.status == QuotationStatus.CONVERTED)) or Decimal("0.00")
+
         return {
             "today_sales": today_sales,
             "today_purchases": today_purchases,
@@ -146,5 +159,11 @@ class DashboardRepository:
             "pending_payments": pending_payments,
             "low_stock_products_count": low_stock_count or 0,
             "monthly_revenue": monthly_rev,
-            "monthly_profit": monthly_profit
+            "monthly_profit": monthly_profit,
+            "total_quotations": total_quotations,
+            "accepted_quotations": accepted_quotations,
+            "converted_quotations": converted_quotations,
+            "conversion_rate": conversion_rate,
+            "revenue_from_quotations": revenue_from_quotations,
+            "pending_quotations": pending_quotations
         }

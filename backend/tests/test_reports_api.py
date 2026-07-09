@@ -293,9 +293,9 @@ async def test_reports_and_dashboard(client: AsyncClient, db_session: AsyncSessi
     assert Decimal(sales["total_sales"]) >= Decimal("5900.00")
     assert Decimal(sales["gst_collected"]) >= Decimal("900.00")
 
-    # Staff blocked from financial reports
+    # Staff allowed to access reports in company scope
     staff_sales = await client.get("/api/v1/reports/sales", headers=staff_headers)
-    assert staff_sales.status_code == 403
+    assert staff_sales.status_code == 200
 
     # =====================================================================
     # 4. Purchase Report

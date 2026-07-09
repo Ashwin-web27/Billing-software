@@ -91,6 +91,13 @@ class QuotationStatusUpdate(BaseModel):
     status: QuotationStatus
 
 
+class QuotationConvertRequest(BaseModel):
+    """Schema for converting a quotation to an invoice."""
+
+    due_date: Optional[date] = None
+    notes: Optional[str] = None
+
+
 class QuotationResponse(BaseModel):
     """Schema representing quotation details returned by APIs."""
 
@@ -119,6 +126,12 @@ class QuotationResponse(BaseModel):
     terms_conditions: Optional[str] = None
     created_by: Optional[uuid.UUID] = None
     updated_by: Optional[uuid.UUID] = None
+    invoice_id: Optional[uuid.UUID] = None
+    invoice_number: Optional[str] = None
+    invoice_status: Optional[str] = None
+    converted_at: Optional[datetime] = None
+    converted_by: Optional[uuid.UUID] = None
+    converted_by_name: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     items: List[QuotationItemResponse] = []

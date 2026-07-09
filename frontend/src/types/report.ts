@@ -140,3 +140,31 @@ export interface ProfitLossReport {
   gross_profit: number;
   net_profit: number;
 }
+
+export interface CustomerQuotationSummary {
+  customer_id: string;
+  customer_name: string;
+  quotation_count: number;
+  total_amount: number;
+}
+
+export interface MonthlyQuotationSummary {
+  month: string;
+  quotation_count: number;
+  total_amount: number;
+}
+
+export interface QuotationReport {
+  total_quotations: number;
+  draft_quotations: number;
+  sent_quotations: number;
+  accepted_quotations: number;
+  rejected_quotations: number;
+  expired_quotations: number;
+  converted_quotations: number;
+  total_value: number;
+  accepted_value: number;
+  converted_value: number;
+  monthly_summary: MonthlyQuotationSummary[];
+  customer_wise_summary: CustomerQuotationSummary[];
+}

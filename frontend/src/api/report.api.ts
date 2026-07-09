@@ -10,6 +10,7 @@ import type {
   PaymentReport,
   ProfitLossReport,
   ChartDataPoint,
+  QuotationReport,
 } from '../types/report';
 
 export const reportApi = {
@@ -97,6 +98,15 @@ export const reportApi = {
       params,
       responseType: 'blob',
     });
+    return response.data;
+  },
+
+  getQuotationReport: async (params?: {
+    from_date?: string;
+    to_date?: string;
+    customer_id?: string;
+  }): Promise<QuotationReport> => {
+    const response = await apiClient.get<QuotationReport>('/api/v1/reports/quotations', { params });
     return response.data;
   },
 };

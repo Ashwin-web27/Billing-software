@@ -48,4 +48,9 @@ export const quotationApi = {
     const response = await apiClient.delete<Quotation>(`/api/v1/quotations/${id}`);
     return response.data;
   },
+
+  convertToInvoice: async (id: string, data?: { due_date?: string; notes?: string }): Promise<any> => {
+    const response = await apiClient.post<any>(`/api/v1/quotations/${id}/convert`, data);
+    return response.data;
+  },
 };

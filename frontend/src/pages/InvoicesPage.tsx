@@ -1,4 +1,5 @@
 import React, { useState, useDeferredValue, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -88,6 +89,7 @@ const formatDate = (dateStr: string) =>
 export const InvoicesPage: React.FC = () => {
   const { company } = useAuth();
   const { showSuccess, showError } = useFeedbackSnackbar();
+  const navigate = useNavigate();
 
   // Search & Filter state
   const [search, setSearch] = useState('');
@@ -127,16 +129,13 @@ export const InvoicesPage: React.FC = () => {
 
   // Real-time calculations
   const summaryStats = useMemo(() => {
-    const totalVal = invoices.reduce((sum, inv) => sum + inv.total_amount, 0);
-    const paidVal = invoices.reduce((sum, inv) => sum + inv.amount_paid, 0);
-    const dueVal = invoices.reduce((sum, inv) => sum + inv.balance_due, 0);
     return {
       totalCount: total,
-      totalValue: totalVal,
-      totalPaid: paidVal,
-      totalDue: dueVal,
+      totalValue: data?.summary?.total_value ?? 0,
+      totalPaid: data?.summary?.total_paid ?? 0,
+      totalDue: data?.summary?.total_due ?? 0,
     };
-  }, [invoices, total]);
+  }, [data, total]);
 
   // Handlers
   const handleView = (inv: Invoice) => {
@@ -551,6 +550,47 @@ export const InvoicesPage: React.FC = () => {
                   <Typography variant="caption" color="text.secondary">Notes</Typography>
                   <Typography variant="body2">{viewInvoice.notes}</Typography>
                 </Box>
+              )}
+
+              {viewInvoice.quotation_id && (
+                <PremiumCard sx={{ p: 2, mt: 3, border: 1, borderColor: 'primary.light', bgcolor: 'primary.50' }}>
+                  <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <FileText size={16} /> Created From Quotation
+                  </Typography>
+                  <Grid container spacing={2}>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Quotation Number</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {viewInvoice.quotation_number || '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Quotation Date</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {viewInvoice.quotation_date ? formatDate(viewInvoice.quotation_date) : '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Sales Person</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {viewInvoice.sales_person || '—'}
+                      </Typography>
+                    </Grid>
+                  </Grid>
+                  <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-start' }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="primary"
+                      onClick={() => {
+                        setViewOpen(false);
+                        navigate(`/quotations?search=${viewInvoice.quotation_number || ''}`);
+                      }}
+                    >
+                      Open Quotation
+                    </Button>
+                  </Box>
+                </PremiumCard>
               )}
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>

@@ -33,6 +33,7 @@ from app.schemas.report import (
     PurchaseReportResponse,
     SalesReportResponse,
     VendorReportItem,
+    QuotationReportResponse,
 )
 from app.services.report_service import ReportService
 
@@ -352,4 +353,27 @@ async def export_report(
         content=content,
         media_type=content_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get(
+    "/quotations",
+    response_model=QuotationReportResponse,
+    summary="Quotation Conversion Report",
+)
+async def quotation_report(
+    from_date: Optional[date] = Query(None, description="Start date filter"),
+    to_date: Optional[date] = Query(None, description="End date filter"),
+    customer_id: Optional[uuid.UUID] = Query(None, description="Filter by customer"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(RequireStaff),
+) -> QuotationReportResponse:
+    """Get quotation conversion metrics, trends and customer summaries."""
+    svc = ReportService()
+    return await svc.get_quotation_report(
+        db,
+        company_id=current_user.company_id,
+        from_date=from_date,
+        to_date=to_date,
+        customer_id=customer_id,
     )

@@ -47,11 +47,32 @@ async def list_invoices(
         sort_by=params.sort_by,
         sort_order=params.sort_order,
     )
+
+    from sqlalchemy import select, func
+    from app.models.invoicing import Invoice
+    from decimal import Decimal
+
+    comp_id = company_id or current_user.company_id
+    total_val_q = select(func.coalesce(func.sum(Invoice.total_amount), 0)).filter(Invoice.company_id == comp_id)
+    total_paid_q = select(func.coalesce(func.sum(Invoice.amount_paid), 0)).filter(Invoice.company_id == comp_id)
+    total_due_q = select(func.coalesce(func.sum(Invoice.balance_due), 0)).filter(Invoice.company_id == comp_id)
+
+    total_val = await db.scalar(total_val_q) or Decimal("0.00")
+    total_paid = await db.scalar(total_paid_q) or Decimal("0.00")
+    total_due = await db.scalar(total_due_q) or Decimal("0.00")
+
+    summary = {
+        "total_value": float(total_val),
+        "total_paid": float(total_paid),
+        "total_due": float(total_due),
+    }
+
     return PaginatedResponse.create(
         items=[InvoiceResponse.model_validate(i) for i in items],
         total=total,
         page=params.page,
         page_size=params.page_size,
+        summary=summary,
     )
 
 
@@ -92,7 +113,7 @@ async def create_invoice(
     """
     repo = InvoiceRepository()
     service = InvoiceService(repo)
-    invoice = await service.create_invoice(db, obj_in=obj_in)
+    invoice = await service.create_invoice(db, obj_in=obj_in, user_id=current_user.id)
     return InvoiceResponse.model_validate(invoice)
 
 

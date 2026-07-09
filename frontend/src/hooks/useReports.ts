@@ -94,3 +94,14 @@ export const useChartData = (chartName: string) => {
     queryFn: () => reportApi.getChartData(chartName),
   });
 };
+
+export const useQuotationReport = (params?: {
+  from_date?: string;
+  to_date?: string;
+  customer_id?: string;
+}) => {
+  return useQuery({
+    queryKey: ['report-quotations', params],
+    queryFn: () => reportApi.getQuotationReport(params),
+  });
+};

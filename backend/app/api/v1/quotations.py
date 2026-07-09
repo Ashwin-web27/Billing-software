@@ -15,7 +15,9 @@ from app.schemas.quotation import (
     QuotationResponse,
     QuotationStatusUpdate,
     QuotationUpdate,
+    QuotationConvertRequest,
 )
+from app.schemas.invoice import InvoiceResponse
 from app.services.quotation_service import QuotationService
 
 router = APIRouter()
@@ -51,11 +53,39 @@ async def list_quotations(
         sort_by=params.sort_by,
         sort_order=params.sort_order,
     )
+
+    from sqlalchemy import select, func
+    from app.models.invoicing import Quotation
+    from app.db.base import QuotationStatus
+    from decimal import Decimal
+
+    comp_id = company_id or current_user.company_id
+    total_val_q = select(func.coalesce(func.sum(Quotation.grand_total), 0)).filter(Quotation.company_id == comp_id)
+    pending_count_q = select(func.count(Quotation.id)).filter(
+        Quotation.company_id == comp_id,
+        Quotation.status.in_([QuotationStatus.DRAFT, QuotationStatus.SENT])
+    )
+    accepted_count_q = select(func.count(Quotation.id)).filter(
+        Quotation.company_id == comp_id,
+        Quotation.status == QuotationStatus.ACCEPTED
+    )
+
+    total_value = await db.scalar(total_val_q) or Decimal("0.00")
+    pending_count = await db.scalar(pending_count_q) or 0
+    accepted_count = await db.scalar(accepted_count_q) or 0
+
+    summary = {
+        "total_value": float(total_value),
+        "pending": pending_count,
+        "accepted": accepted_count,
+    }
+
     return PaginatedResponse.create(
         items=[QuotationResponse.model_validate(i) for i in items],
         total=total,
         page=params.page,
         page_size=params.page_size,
+        summary=summary,
     )
 
 
@@ -160,3 +190,25 @@ async def delete_quotation(
     service = _get_service()
     deleted = await service.delete_quotation(db, id=id)
     return QuotationResponse.model_validate(deleted)
+
+
+@router.post(
+    "/{id}/convert",
+    response_model=InvoiceResponse,
+    summary="Convert quotation to sales invoice",
+)
+async def convert_quotation_to_invoice(
+    id: uuid.UUID,
+    obj_in: Optional[QuotationConvertRequest] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(RequireStaff),
+) -> InvoiceResponse:
+    """
+    Convert an accepted quotation to a sales invoice.
+    Establish permanent linkage, copies items, updates inventory, and logs audit logs.
+    """
+    service = _get_service()
+    invoice = await service.convert_to_invoice(
+        db, id=id, user_id=current_user.id, obj_in=obj_in
+    )
+    return InvoiceResponse.model_validate(invoice)

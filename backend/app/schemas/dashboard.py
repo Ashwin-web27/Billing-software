@@ -21,3 +21,9 @@ class DashboardMetricsResponse(BaseModel):
     low_stock_products_count: int
     monthly_revenue: Decimal
     monthly_profit: Decimal
+    total_quotations: int
+    accepted_quotations: int
+    converted_quotations: int
+    conversion_rate: Decimal
+    revenue_from_quotations: Decimal
+    pending_quotations: int

@@ -49,11 +49,11 @@ import {
   useCreateQuotation,
   useUpdateQuotationStatus,
   useDeleteQuotation,
+  useConvertQuotation,
 } from '../hooks/useQuotations';
 import { useCustomers } from '../hooks/useCustomers';
 import { useProducts } from '../hooks/useProducts';
 import { useTaxes } from '../hooks/useTaxes';
-import { useCreateInvoice } from '../hooks/useInvoices';
 import { useNavigate } from 'react-router-dom';
 import { PremiumCard, EmptyState } from '../components/Display';
 import { PrimaryButton } from '../components/Button';
@@ -131,19 +131,24 @@ export const QuotationsPage: React.FC = () => {
   const { company } = useAuth();
   const { showSuccess, showError } = useFeedbackSnackbar();
   const navigate = useNavigate();
-  const createInvoice = useCreateInvoice();
+  const convertQuotation = useConvertQuotation();
+  const [convertConfirmOpen, setConvertConfirmOpen] = useState(false);
+  const [quotationToConvert, setQuotationToConvert] = useState<Quotation | null>(null);
 
-  const handleConvertToInvoice = async (q: Quotation) => {
+  const handleStartConvert = (q: Quotation) => {
+    setQuotationToConvert(q);
+    setConvertConfirmOpen(true);
+  };
+
+  const handleConvertToInvoiceConfirm = async () => {
+    if (!quotationToConvert) return;
     try {
-      await createInvoice.mutateAsync({
-        company_id: company?.id || '',
-        customer_id: q.customer_id,
-        quotation_id: q.id,
-        discount: q.discount_amount,
-        notes: q.notes,
-        items: [], // empty array instructs backend to copy lines from quotation
+      await convertQuotation.mutateAsync({
+        id: quotationToConvert.id,
       });
-      showSuccess(`Quotation ${q.quotation_number} converted to invoice draft!`);
+      showSuccess(`Quotation ${quotationToConvert.quotation_number} successfully converted to finalized Invoice!`);
+      setConvertConfirmOpen(false);
+      setQuotationToConvert(null);
       setViewOpen(false);
       navigate('/invoices');
     } catch (err: any) {
@@ -187,9 +192,11 @@ export const QuotationsPage: React.FC = () => {
   const summaryStats = useMemo(() => {
     return {
       total: total,
-      totalValue: quotations.reduce((sum, q) => sum + q.grand_total, 0),
+      totalValue: data?.summary?.total_value ?? 0,
+      pending: data?.summary?.pending ?? 0,
+      accepted: data?.summary?.accepted ?? 0,
     };
-  }, [quotations, total]);
+  }, [data, total]);
 
   // ─── Handlers ──────────────────────────────────────────────────────────
   const handleView = (q: Quotation) => {
@@ -283,7 +290,7 @@ export const QuotationsPage: React.FC = () => {
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <SummaryCard
             title="Pending"
-            value={quotations.filter(q => ['DRAFT', 'SENT'].includes(q.status)).length}
+            value={summaryStats.pending}
             icon={<Clock size={22} />}
             color="#D97706"
             delay={0.1}
@@ -292,7 +299,7 @@ export const QuotationsPage: React.FC = () => {
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <SummaryCard
             title="Accepted"
-            value={quotations.filter(q => q.status === 'ACCEPTED').length}
+            value={summaryStats.accepted}
             icon={<TrendingUp size={22} />}
             color="#7C3AED"
             delay={0.15}
@@ -447,6 +454,28 @@ export const QuotationsPage: React.FC = () => {
                                   </IconButton>
                                 </Tooltip>
                               </>
+                            )}
+                            {q.status === 'ACCEPTED' && (
+                              <Tooltip title="Convert to Invoice">
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  onClick={() => handleStartConvert(q)}
+                                >
+                                  <FileText size={16} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                            {q.status === 'CONVERTED' && q.invoice_number && (
+                              <Tooltip title="View Invoice">
+                                <IconButton
+                                  size="small"
+                                  color="success"
+                                  onClick={() => navigate(`/invoices?search=${q.invoice_number}`)}
+                                >
+                                  <FileText size={16} />
+                                </IconButton>
+                              </Tooltip>
                             )}
                             {q.status !== 'CONVERTED' && (
                               <Tooltip title="Delete">
@@ -634,12 +663,56 @@ export const QuotationsPage: React.FC = () => {
                   <Typography variant="body2">{viewQuotation.terms_conditions}</Typography>
                 </Box>
               )}
+
+              {viewQuotation.status === 'CONVERTED' && (
+                <PremiumCard sx={{ p: 2, mt: 3, border: 1, borderColor: 'primary.light', bgcolor: 'primary.50' }}>
+                  <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CheckCircle size={16} /> Created From Quotation Link
+                  </Typography>
+                  <Grid container spacing={2}>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Invoice Number</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {viewQuotation.invoice_number || '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Invoice Status</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {viewQuotation.invoice_status || '—'}
+                      </Typography>
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 4 }}>
+                      <Typography variant="caption" color="text.secondary">Converted By / Date</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {viewQuotation.converted_by_name || 'System'} on{' '}
+                        {viewQuotation.converted_at ? formatDate(viewQuotation.converted_at) : '—'}
+                      </Typography>
+                    </Grid>
+                  </Grid>
+                  {viewQuotation.invoice_number && (
+                    <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-start' }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                        onClick={() => {
+                          setViewOpen(false);
+                          navigate(`/invoices?search=${viewQuotation.invoice_number}`);
+                        }}
+                      >
+                        Open Invoice
+                      </Button>
+                    </Box>
+                  )}
+                </PremiumCard>
+              )}
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
               {viewQuotation.status === 'ACCEPTED' && (
                 <PrimaryButton
-                  onClick={() => handleConvertToInvoice(viewQuotation)}
-                  loading={createInvoice.isPending}
+                  onClick={() => handleStartConvert(viewQuotation)}
+                  loading={convertQuotation.isPending}
                 >
                   Convert to Invoice
                 </PrimaryButton>
@@ -665,6 +738,17 @@ export const QuotationsPage: React.FC = () => {
         onConfirm={handleDelete}
         onCancel={() => { setDeleteConfirmOpen(false); setQuotationToDelete(null); }}
         confirmText="Delete"
+        cancelText="Cancel"
+      />
+
+      {/* Convert Confirmation */}
+      <ConfirmationDialog
+        open={convertConfirmOpen}
+        title="Convert to Invoice"
+        description={`Convert quotation ${quotationToConvert?.quotation_number} into a Sales Invoice? This action will: Create a new invoice, Copy all quotation items, Preserve taxes and discounts, Update quotation status, Link quotation and invoice.`}
+        onConfirm={handleConvertToInvoiceConfirm}
+        onCancel={() => { setConvertConfirmOpen(false); setQuotationToConvert(null); }}
+        confirmText="Convert Invoice"
         cancelText="Cancel"
       />
     </Box>
@@ -1011,7 +1095,7 @@ const CreateQuotationDialog: React.FC<CreateQuotationDialogProps> = ({ open, onC
                     <Select
                       size="small"
                       value={li.gst_rate}
-                      onChange={(e) => handleLineItemChange(idx, 'gst_rate', parseFloat(e.target.value as string) || 0)}
+                      onChange={(e) => handleLineItemChange(idx, 'gst_rate', parseFloat(e.target.value as any) || 0)}
                       displayEmpty
                       fullWidth
                       inputProps={{ 'aria-label': 'GST Rate' }}

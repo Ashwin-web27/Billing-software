@@ -6,7 +6,7 @@ from typing import Dict, Any, List, Optional
 from sqlalchemy import select, func, and_, or_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.base import InvoiceStatus, PoStatus, ExpenseStatus, PaymentMethod, EwayBillStatus, StockTransactionType, StockReferenceType
+from app.db.base import InvoiceStatus, PoStatus, ExpenseStatus, PaymentMethod, EwayBillStatus, StockTransactionType, StockReferenceType, QuotationStatus
 from app.models.company import Expense, Vendor
 from app.models.inventory import Product, PurchaseOrder, StockLedger, PoItem
 from app.models.invoicing import Customer, Invoice, InvoiceItem, Payment, Quotation
@@ -748,3 +748,89 @@ class ReportRepository:
             return [dict(r._mapping) for r in res.all()]
 
         return []
+
+    async def get_quotation_report(
+        self,
+        db: AsyncSession,
+        company_id: uuid.UUID,
+        from_date: Optional[date] = None,
+        to_date: Optional[date] = None,
+        customer_id: Optional[uuid.UUID] = None,
+    ) -> Dict[str, Any]:
+        """Aggregate quotation metrics, monthly trends, and customer summary."""
+        # 1. Base query for overall totals
+        base_query = select(
+            func.count(Quotation.id).label("total_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.DRAFT, 1), else_=0)), 0).label("draft_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.SENT, 1), else_=0)), 0).label("sent_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.ACCEPTED, 1), else_=0)), 0).label("accepted_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.REJECTED, 1), else_=0)), 0).label("rejected_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.EXPIRED, 1), else_=0)), 0).label("expired_quotations"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.CONVERTED, 1), else_=0)), 0).label("converted_quotations"),
+            func.coalesce(func.sum(Quotation.grand_total), 0).label("total_value"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.ACCEPTED, Quotation.grand_total), else_=0)), 0).label("accepted_value"),
+            func.coalesce(func.sum(case((Quotation.status == QuotationStatus.CONVERTED, Quotation.grand_total), else_=0)), 0).label("converted_value"),
+        ).filter(Quotation.company_id == company_id)
+
+        if from_date:
+            base_query = base_query.filter(Quotation.quotation_date >= from_date)
+        if to_date:
+            base_query = base_query.filter(Quotation.quotation_date <= to_date)
+        if customer_id:
+            base_query = base_query.filter(Quotation.customer_id == customer_id)
+
+        res = await db.execute(base_query)
+        row = res.fetchone()
+
+        # 2. Monthly Summary
+        month_expr = func.to_char(Quotation.quotation_date, "YYYY-MM")
+        m_query = select(
+            month_expr.label("month"),
+            func.count(Quotation.id).label("quotation_count"),
+            func.coalesce(func.sum(Quotation.grand_total), 0).label("total_amount")
+        ).filter(Quotation.company_id == company_id)
+
+        if from_date:
+            m_query = m_query.filter(Quotation.quotation_date >= from_date)
+        if to_date:
+            m_query = m_query.filter(Quotation.quotation_date <= to_date)
+        if customer_id:
+            m_query = m_query.filter(Quotation.customer_id == customer_id)
+
+        m_query = m_query.group_by(month_expr).order_by(month_expr.desc())
+        m_res = await db.execute(m_query)
+        monthly = [dict(r._mapping) for r in m_res.all()]
+
+        # 3. Customer-wise Summary
+        c_query = select(
+            Customer.id.label("customer_id"),
+            Customer.customer_name.label("customer_name"),
+            func.count(Quotation.id).label("quotation_count"),
+            func.coalesce(func.sum(Quotation.grand_total), 0).label("total_amount")
+        ).join(Customer, Quotation.customer_id == Customer.id).filter(Quotation.company_id == company_id)
+
+        if from_date:
+            c_query = c_query.filter(Quotation.quotation_date >= from_date)
+        if to_date:
+            c_query = c_query.filter(Quotation.quotation_date <= to_date)
+        if customer_id:
+            c_query = c_query.filter(Quotation.customer_id == customer_id)
+
+        c_query = c_query.group_by(Customer.id, Customer.customer_name).order_by(func.coalesce(func.sum(Quotation.grand_total), 0).desc())
+        c_res = await db.execute(c_query)
+        customer_wise = [dict(r._mapping) for r in c_res.all()]
+
+        return {
+            "total_quotations": row.total_quotations or 0 if row else 0,
+            "draft_quotations": row.draft_quotations or 0 if row else 0,
+            "sent_quotations": row.sent_quotations or 0 if row else 0,
+            "accepted_quotations": row.accepted_quotations or 0 if row else 0,
+            "rejected_quotations": row.rejected_quotations or 0 if row else 0,
+            "expired_quotations": row.expired_quotations or 0 if row else 0,
+            "converted_quotations": row.converted_quotations or 0 if row else 0,
+            "total_value": row.total_value or Decimal("0.00") if row else Decimal("0.00"),
+            "accepted_value": row.accepted_value or Decimal("0.00") if row else Decimal("0.00"),
+            "converted_value": row.converted_value or Decimal("0.00") if row else Decimal("0.00"),
+            "monthly_summary": monthly,
+            "customer_wise_summary": customer_wise,
+        }

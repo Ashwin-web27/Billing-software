@@ -39,6 +39,12 @@ export interface Quotation {
   terms_conditions: string | null;
   created_by: string | null;
   updated_by: string | null;
+  invoice_id?: string | null;
+  invoice_number?: string | null;
+  invoice_status?: string | null;
+  converted_at?: string | null;
+  converted_by?: string | null;
+  converted_by_name?: string | null;
   created_at: string;
   updated_at: string;
   items: QuotationItem[];
@@ -92,6 +98,11 @@ export interface QuotationListResponse {
   page: number;
   page_size: number;
   total_pages: number;
+  summary?: {
+    total_value: number;
+    pending: number;
+    accepted: number;
+  } | null;
 }
 
 export interface QuotationFilters {

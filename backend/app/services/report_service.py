@@ -30,6 +30,7 @@ from app.schemas.report import (
     StockMovementInfo,
     VendorPurchaseSummary,
     VendorReportItem,
+    QuotationReportResponse,
 )
 
 logger = get_logger(__name__)
@@ -209,6 +210,31 @@ class ReportService:
         logger.info("chart_data_requested", chart_name=chart_name)
         rows = await self.repo.get_chart_data(db, company_id, chart_name)
         return [ChartDataPoint(**r) for r in rows]
+
+    async def get_quotation_report(
+        self,
+        db: AsyncSession,
+        *,
+        company_id: uuid.UUID,
+        from_date: Optional[date] = None,
+        to_date: Optional[date] = None,
+        customer_id: Optional[uuid.UUID] = None,
+    ) -> QuotationReportResponse:
+        logger.info(
+            "quotation_report_requested",
+            company_id=str(company_id),
+            from_date=from_date,
+            to_date=to_date,
+            customer_id=customer_id,
+        )
+        raw = await self.repo.get_quotation_report(
+            db,
+            company_id=company_id,
+            from_date=from_date,
+            to_date=to_date,
+            customer_id=customer_id,
+        )
+        return QuotationReportResponse(**raw)
 
     # ------------------------------------------------------------------
     # Export utilities

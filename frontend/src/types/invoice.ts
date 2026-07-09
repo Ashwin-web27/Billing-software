@@ -36,6 +36,9 @@ export interface Invoice {
   balance_due: number;
   place_of_supply: string | null;
   notes: string | null;
+  quotation_number?: string | null;
+  quotation_date?: string | null;
+  sales_person?: string | null;
   created_at: string;
   updated_at: string;
   items: InvoiceItem[];
@@ -71,6 +74,11 @@ export interface InvoiceListResponse {
   page: number;
   page_size: number;
   total_pages: number;
+  summary?: {
+    total_value: number;
+    total_paid: number;
+    total_due: number;
+  } | null;
 }
 
 export interface InvoiceQueryFilters {

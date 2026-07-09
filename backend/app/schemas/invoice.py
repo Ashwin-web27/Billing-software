@@ -82,6 +82,9 @@ class InvoiceResponse(BaseModel):
     balance_due: Decimal
     place_of_supply: Optional[str] = None
     notes: Optional[str] = None
+    quotation_number: Optional[str] = None
+    quotation_date: Optional[date] = None
+    sales_person: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     items: List[InvoiceItemResponse] = []

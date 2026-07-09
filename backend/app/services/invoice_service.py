@@ -144,6 +144,9 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
         Creates negative quantity_change entries in StockLedger.
         """
         for item in invoice.items:
+            product = await self.product_repo.get_by_id(db, item.product_id)
+            if product and product.product_type == "Service":
+                continue
             ledger_entry = StockLedger(
                 product_id=item.product_id,
                 transaction_type=StockTransactionType.SALE,
@@ -166,6 +169,9 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
         Creates positive quantity_change entries in StockLedger.
         """
         for item in invoice.items:
+            product = await self.product_repo.get_by_id(db, item.product_id)
+            if product and product.product_type == "Service":
+                continue
             ledger_entry = StockLedger(
                 product_id=item.product_id,
                 transaction_type=StockTransactionType.RETURN,
@@ -181,7 +187,7 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
         )
 
     async def create_invoice(
-        self, db: AsyncSession, *, obj_in: InvoiceCreate
+        self, db: AsyncSession, *, obj_in: InvoiceCreate, user_id: Optional[uuid.UUID] = None
     ) -> Invoice:
         """
         Create a new invoice.
@@ -205,7 +211,7 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
             invoice_number=invoice_number,
             invoice_date=obj_in.invoice_date,
             due_date=obj_in.due_date,
-            status=InvoiceStatus.DRAFT,
+            status=obj_in.status,
             discount=obj_in.discount,
             place_of_supply=obj_in.place_of_supply,
             notes=obj_in.notes,
@@ -234,11 +240,12 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
                     )
                     for qi in quotation.items
                 ]
-                invoice.discount = quotation.discount
+                invoice.discount = quotation.discount_amount
 
             # Mark quotation as converted
             quotation.status = QuotationStatus.CONVERTED
             db.add(quotation)
+            invoice.quotation = quotation
 
         if items_data:
             await self._calculate_invoice_totals(db, invoice, items_data)
@@ -250,7 +257,31 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
             invoice.total_amount = Decimal("0.00")
             invoice.balance_due = Decimal("0.00")
 
-        created = await self.repository.create(db, obj_in=invoice)
+        # If created directly as FINALIZED, deduct stock
+        if invoice.status == InvoiceStatus.FINALIZED:
+            if not invoice.items:
+                raise ValidationException("Cannot finalize an invoice with no items.")
+            # We call stock deductions before creating the invoice so items are populated
+            # Wait, created requires invoice.id to be set. But self.repository.create generates the ID,
+            # so we must create the invoice first, then post stock deductions.
+            # That's perfectly fine since created has its items loaded.
+            created = await self.repository.create(db, obj_in=invoice)
+            await self._post_stock_deductions(db, created)
+        else:
+            created = await self.repository.create(db, obj_in=invoice)
+
+        # Log INVOICE_CREATED action to audit log
+        from app.repositories.audit_repository import AuditRepository
+        await AuditRepository().create(
+            db,
+            user_id=user_id,
+            company_id=created.company_id,
+            action="INVOICE_CREATED",
+            entity_type="Invoice",
+            entity_id=str(created.id),
+            details={"invoice_number": created.invoice_number, "quotation_id": str(created.quotation_id) if created.quotation_id else None}
+        )
+
         logger.info(
             "invoice_created",
             invoice_number=created.invoice_number,

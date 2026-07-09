@@ -402,6 +402,20 @@ class Quotation(Base):
         nullable=False,
         server_default="DRAFT",
     )
+    invoice_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("invoices.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    converted_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=True,
+    )
+    converted_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     terms_conditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -439,7 +453,10 @@ class Quotation(Base):
         lazy="selectin",
     )
     invoices: Mapped[List["Invoice"]] = relationship(
-        "Invoice", back_populates="quotation", lazy="selectin"
+        "Invoice", back_populates="quotation", foreign_keys="[Invoice.quotation_id]", lazy="selectin"
+    )
+    invoice: Mapped[Optional["Invoice"]] = relationship(
+        "Invoice", foreign_keys=[invoice_id], post_update=True
     )
     creator: Mapped[Optional["User"]] = relationship(
         "User", foreign_keys=[created_by]
@@ -447,6 +464,21 @@ class Quotation(Base):
     updater: Mapped[Optional["User"]] = relationship(
         "User", foreign_keys=[updated_by]
     )
+    converter: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[converted_by]
+    )
+
+    @property
+    def invoice_number(self) -> Optional[str]:
+        return self.invoice.invoice_number if self.invoice else None
+
+    @property
+    def invoice_status(self) -> Optional[str]:
+        return self.invoice.status.value if self.invoice else None
+
+    @property
+    def converted_by_name(self) -> Optional[str]:
+        return self.converter.full_name if self.converter else None
 
     def __repr__(self) -> str:
         return (
@@ -656,7 +688,7 @@ class Invoice(Base):
         "Customer", back_populates="invoices"
     )
     quotation: Mapped[Optional["Quotation"]] = relationship(
-        "Quotation", back_populates="invoices"
+        "Quotation", back_populates="invoices", foreign_keys=[quotation_id], lazy="joined"
     )
     items: Mapped[List["InvoiceItem"]] = relationship(
         "InvoiceItem",
@@ -671,11 +703,24 @@ class Invoice(Base):
         "EWayBill", back_populates="invoice", lazy="selectin"
     )
 
+    @property
+    def quotation_number(self) -> Optional[str]:
+        return self.quotation.quotation_number if self.quotation else None
+
+    @property
+    def quotation_date(self) -> Optional[date]:
+        return self.quotation.quotation_date if self.quotation else None
+
+    @property
+    def sales_person(self) -> Optional[str]:
+        return self.quotation.sales_person if self.quotation else None
+
     def __repr__(self) -> str:
         return (
             f"<Invoice(id={self.id}, number={self.invoice_number!r}, "
             f"status={self.status})>"
         )
+
 
 
 class InvoiceItem(Base):
