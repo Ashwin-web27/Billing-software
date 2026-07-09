@@ -3,12 +3,14 @@ Service layer for the application setup system.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, or_
 from passlib.hash import bcrypt
 
 from app.models.company import Company, User
 from app.schemas.setup import SetupRequest
 from app.db.base import UserRole, UserStatus
 from app.core.logging import get_logger
+from app.core.exceptions import ConflictException
 
 logger = get_logger(__name__)
 
@@ -22,7 +24,31 @@ class SetupService:
         """
         Create a Company and an Admin User within one database transaction.
         """
-        # Create Company model instance
+        # 1. Validation Checks for Unique Fields
+        company_stmt = select(Company).where(
+            or_(
+                Company.email == obj_in.company_email.lower(),
+                Company.gstin == obj_in.gstin.upper(),
+                Company.pan == obj_in.pan.upper()
+            )
+        )
+        existing_company = (await db.execute(company_stmt)).scalars().first()
+        
+        if existing_company:
+            if existing_company.email == obj_in.company_email.lower():
+                raise ConflictException("Company email is already registered.")
+            elif existing_company.gstin == obj_in.gstin.upper():
+                raise ConflictException("GSTIN is already registered to another company.")
+            elif existing_company.pan == obj_in.pan.upper():
+                raise ConflictException("PAN is already registered to another company.")
+
+        # Check if Admin User email already exists
+        user_stmt = select(User).where(User.email == obj_in.admin_email.lower())
+        existing_user = (await db.execute(user_stmt)).scalars().first()
+        if existing_user:
+            raise ConflictException("Administrator email is already registered.")
+
+        # 2. Create Company model instance
         company = Company(
             company_name=obj_in.company_name,
             gstin=obj_in.gstin.upper(),
