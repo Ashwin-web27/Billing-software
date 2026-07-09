@@ -11,13 +11,13 @@ import {
   CardContent,
   Avatar,
   Divider,
-  MenuItem,
 } from '@mui/material';
 import { UserPlus, ArrowLeft } from 'lucide-react';
 import { InputField, PasswordField } from '../components/Input';
 import { PrimaryButton, SecondaryButton } from '../components/Button';
 import { PasswordStrengthMeter } from '../components/PasswordMeter';
 import { useSnackbar } from '../components/Feedback';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { checkPasswordStrength } from '../utils/password';
 import type { RegisterResponse } from '../types/auth';
@@ -47,6 +47,7 @@ type RegisterStaffFormValues = z.infer<typeof registerStaffSchema>;
 
 export const RegisterStaffPage: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { showSuccess, showError } = useSnackbar();
   const [loading, setLoading] = useState(false);
 
@@ -83,6 +84,7 @@ export const RegisterStaffPage: React.FC = () => {
       };
 
       const response = await apiClient.post<RegisterResponse>('/api/v1/auth/register', payload);
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       showSuccess(`Staff user "${response.data.user.full_name}" registered successfully!`);
       navigate('/users');
     } catch (err: any) {

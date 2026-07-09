@@ -24,15 +24,19 @@ import {
   Search,
   Trash2,
   Users,
+  Eye,
+  Edit2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from '../components/Feedback';
 import { useAuth } from '../hooks/useAuth';
-import { useUsers, useDeleteUser } from '../hooks/useUsers';
+import { useUsers, useDeleteUser, useUpdateUser } from '../hooks/useUsers';
 import { InputField } from '../components/Input';
 import { PremiumCard, EmptyState } from '../components/Display';
 import { Dialog as ConfirmationDialog } from '../components/Feedback';
 import { PrimaryButton } from '../components/Button';
+import { UserDrawer } from '../components/UserDrawer';
+import { UserEditDialog } from '../components/UserEditDialog';
 import type { User } from '../types/auth';
 
 export const UserManagementPage: React.FC = () => {
@@ -52,6 +56,14 @@ export const UserManagementPage: React.FC = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
 
+  // View State
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [viewUser, setViewUser] = useState<User | null>(null);
+
+  // Edit State
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [userToEdit, setUserToEdit] = useState<User | null>(null);
+
   // Fetch users
   const { data, isLoading, refetch } = useUsers({
     page: page + 1,
@@ -62,6 +74,23 @@ export const UserManagementPage: React.FC = () => {
   });
 
   const deleteMutation = useDeleteUser();
+  const updateMutation = useUpdateUser();
+
+  const handleUpdateUser = async (updatedData: Partial<User> & { password?: string }) => {
+    if (!userToEdit) return;
+    try {
+      await updateMutation.mutateAsync({
+        id: userToEdit.id,
+        data: updatedData,
+      });
+      showSuccess(`User "${userToEdit.full_name}" details updated successfully!`);
+      setEditDialogOpen(false);
+      setUserToEdit(null);
+      refetch();
+    } catch (err: any) {
+      showError(err.response?.data?.detail || 'Failed to update user.');
+    }
+  };
 
   const handleOpenDelete = (user: User) => {
     if (user.id === currentUser?.id) {
@@ -217,6 +246,28 @@ export const UserManagementPage: React.FC = () => {
                       </TableCell>
                       <TableCell align="right">
                         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                          <Tooltip title="View User">
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setViewUser(userItem);
+                                setDrawerOpen(true);
+                              }}
+                            >
+                              <Eye size={18} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Edit User">
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setUserToEdit(userItem);
+                                setEditDialogOpen(true);
+                              }}
+                            >
+                              <Edit2 size={18} />
+                            </IconButton>
+                          </Tooltip>
                           {userItem.id !== currentUser?.id && (
                             <Tooltip title="Delete User">
                               <IconButton
@@ -264,6 +315,28 @@ export const UserManagementPage: React.FC = () => {
           loading={deleteMutation.isPending}
         />
       )}
+
+      {/* View User Drawer */}
+      <UserDrawer
+        user={viewUser}
+        open={drawerOpen}
+        onClose={() => {
+          setDrawerOpen(false);
+          setViewUser(null);
+        }}
+      />
+
+      {/* Edit User Dialog */}
+      <UserEditDialog
+        user={userToEdit}
+        open={editDialogOpen}
+        onClose={() => {
+          setEditDialogOpen(false);
+          setUserToEdit(null);
+        }}
+        onSave={handleUpdateUser}
+        loading={updateMutation.isPending}
+      />
     </Box>
   );
 };
