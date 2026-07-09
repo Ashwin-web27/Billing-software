@@ -53,4 +53,25 @@ export const quotationApi = {
     const response = await apiClient.post<any>(`/api/v1/quotations/${id}/convert`, data);
     return response.data;
   },
+
+  getQuotationPdfUrl: (id: string): string => {
+    const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+    return `${API_BASE}/api/v1/quotations/${id}/pdf`;
+  },
+
+  sendQuotationEmail: async (id: string, email: string): Promise<any> => {
+    const response = await apiClient.post<any>(`/api/v1/quotations/${id}/email`, {
+      recipient_email: email,
+    });
+    return response.data;
+  },
+
+  shareQuotation: async (id: string, channel: string, recipient: string, baseUrl?: string): Promise<any> => {
+    const response = await apiClient.post<any>(`/api/v1/quotations/${id}/share`, {
+      channel,
+      recipient,
+      base_url: baseUrl,
+    });
+    return response.data;
+  },
 };

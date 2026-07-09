@@ -37,6 +37,18 @@ async def initialize_app(
     """
     Perform company registration by creating the company and admin user.
     """
+    # 1. Enforce setup check: zero companies and zero users
+    company_count_res = await db.execute(select(func.count(Company.id)))
+    company_count = company_count_res.scalar() or 0
+
+    user_count_res = await db.execute(select(func.count(User.id)))
+    user_count = user_count_res.scalar() or 0
+
+    if company_count > 0 or user_count > 0:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": "Application has already been initialized."},
+        )
 
     # 2. Perform initialization logic
     service = SetupService()

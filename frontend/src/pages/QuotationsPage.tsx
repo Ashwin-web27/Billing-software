@@ -60,6 +60,9 @@ import { PrimaryButton } from '../components/Button';
 import { Dialog as ConfirmationDialog } from '../components/Feedback';
 import { useAuth } from '../hooks/useAuth';
 import type { Quotation, QuotationStatus, QuotationCreateInput } from '../types/quotation';
+import { quotationApi } from '../api/quotation.api';
+import { ShareDialog } from '../components/ShareDialog';
+import { PdfPreviewDialog } from '../components/PdfPreviewDialog';
 
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -171,6 +174,14 @@ export const QuotationsPage: React.FC = () => {
   const [viewQuotation, setViewQuotation] = useState<Quotation | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [quotationToDelete, setQuotationToDelete] = useState<Quotation | null>(null);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareQuotation, setShareQuotation] = useState<Quotation | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewQuotation, setPreviewQuotation] = useState<Quotation | null>(null);
+
+  const { data: customerData } = useCustomers({ page: 1, page_size: 1000 });
+  const customers = customerData?.items ?? [];
 
   // Fetch data
   const { data, isLoading, isFetching, refetch } = useQuotations({
@@ -709,6 +720,46 @@ export const QuotationsPage: React.FC = () => {
               )}
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => {
+                  setPreviewQuotation(viewQuotation);
+                  setPreviewOpen(true);
+                }}
+              >
+                View PDF
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => {
+                  const pdfUrl = quotationApi.getQuotationPdfUrl(viewQuotation.id);
+                  window.open(pdfUrl, '_blank');
+                }}
+              >
+                Download PDF
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => {
+                  setPreviewQuotation(viewQuotation);
+                  setPreviewOpen(true);
+                }}
+              >
+                Print
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={() => {
+                  setShareQuotation(viewQuotation);
+                  setShareOpen(true);
+                }}
+              >
+                Share
+              </Button>
               {viewQuotation.status === 'ACCEPTED' && (
                 <PrimaryButton
                   onClick={() => handleStartConvert(viewQuotation)}
@@ -750,6 +801,22 @@ export const QuotationsPage: React.FC = () => {
         onCancel={() => { setConvertConfirmOpen(false); setQuotationToConvert(null); }}
         confirmText="Convert Invoice"
         cancelText="Cancel"
+      />
+
+      {/* Share Dialog */}
+      <ShareDialog
+        open={shareOpen}
+        onClose={() => { setShareOpen(false); setShareQuotation(null); }}
+        quotation={shareQuotation}
+        customerEmail={shareQuotation ? (customers.find(c => c.id === shareQuotation.customer_id)?.email || '') : ''}
+        customerPhone={shareQuotation ? (customers.find(c => c.id === shareQuotation.customer_id)?.phone || '') : ''}
+      />
+
+      {/* PDF Preview Dialog */}
+      <PdfPreviewDialog
+        open={previewOpen}
+        onClose={() => { setPreviewOpen(false); setPreviewQuotation(null); }}
+        quotation={previewQuotation}
       />
     </Box>
   );

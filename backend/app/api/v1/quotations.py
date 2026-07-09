@@ -1,7 +1,7 @@
 import uuid
-from typing import Optional
-
-from fastapi import APIRouter, Depends, Query, status
+import urllib.parse
+from typing import Optional, List
+from fastapi import APIRouter, Depends, Query, status, Response, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import RequireAdmin, RequireStaff
@@ -16,9 +16,15 @@ from app.schemas.quotation import (
     QuotationStatusUpdate,
     QuotationUpdate,
     QuotationConvertRequest,
+    EmailShareRequest,
+    GeneralShareRequest,
+    ShareResponse,
 )
 from app.schemas.invoice import InvoiceResponse
 from app.services.quotation_service import QuotationService
+from app.services.pdf_service import PDFService
+from app.services.email_service import EmailService
+
 
 router = APIRouter()
 
@@ -212,3 +218,104 @@ async def convert_quotation_to_invoice(
         db, id=id, user_id=current_user.id, obj_in=obj_in
     )
     return InvoiceResponse.model_validate(invoice)
+
+
+@router.get(
+    "/{id}/pdf",
+    summary="Get quotation PDF",
+)
+async def get_quotation_pdf(
+    id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Generate and return the quotation PDF document."""
+    pdf_service = PDFService()
+    pdf_bytes = await pdf_service.generate_quotation_pdf(db, id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename=Quotation_{id}.pdf",
+            "Access-Control-Expose-Headers": "Content-Disposition"
+        }
+    )
+
+
+@router.post(
+    "/{id}/email",
+    response_model=ShareResponse,
+    summary="Share quotation via email",
+)
+async def share_quotation_via_email(
+    id: uuid.UUID,
+    req: EmailShareRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(RequireStaff),
+) -> ShareResponse:
+    """Send the quotation PDF as an attachment to the specified email address."""
+    email_service = EmailService()
+    await email_service.send_quotation_email(
+        db, quotation_id=id, recipient_email=req.recipient_email
+    )
+    return ShareResponse(status="success", message="Quotation email sent successfully.")
+
+
+@router.post(
+    "/{id}/share",
+    response_model=ShareResponse,
+    summary="Share quotation via general channels (email or whatsapp)",
+)
+async def share_quotation_general(
+    id: uuid.UUID,
+    req: GeneralShareRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(RequireStaff),
+) -> ShareResponse:
+    """
+    Share quotation via Email or WhatsApp.
+    If WhatsApp, returns a pre-filled whatsapp link.
+    If Email, triggers the SMTP mailer.
+    """
+    from app.core.exceptions import ValidationException
+    if req.channel == "email":
+        email_service = EmailService()
+        await email_service.send_quotation_email(
+            db, quotation_id=id, recipient_email=req.recipient
+        )
+        return ShareResponse(status="success", message="Quotation shared via email successfully.")
+    
+    elif req.channel == "whatsapp":
+        service = _get_service()
+        quotation = await service.get_by_id(db, id)
+        if not quotation:
+            raise NotFoundException("Quotation not found.")
+            
+        # Clean recipient phone number: only digits
+        phone = "".join(filter(str.isdigit, req.recipient))
+        if not phone:
+            raise ValidationException("Recipient phone number must contain digits.")
+        
+        base_url = req.base_url or str(request.base_url)
+        if not base_url.endswith("/"):
+            base_url += "/"
+        pdf_url = f"{base_url}api/v1/quotations/{id}/pdf"
+        
+        message_text = (
+            "Hello,\n\n"
+            f"Please find your quotation {quotation.quotation_number} attached: {pdf_url}\n\n"
+            "Thank you,\n"
+            "LM Software Solutions"
+        )
+        encoded_message = urllib.parse.quote(message_text)
+        
+        whatsapp_url = f"https://api.whatsapp.com/send?phone={phone}&text={encoded_message}"
+        
+        return ShareResponse(
+            status="success",
+            message="WhatsApp share link generated successfully.",
+            whatsapp_url=whatsapp_url
+        )
+    else:
+        raise ValidationException("Invalid share channel. Supported: 'email', 'whatsapp'.")
+

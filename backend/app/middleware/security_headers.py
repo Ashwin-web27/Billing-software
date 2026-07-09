@@ -34,7 +34,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
 
         # 2. Clickjacking protection
-        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
 
         # 3. MIME Sniffing protection
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -52,7 +52,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
             "img-src 'self' data: https://fastapi.tiangolo.com; "
-            "frame-ancestors 'none';"
+            "frame-ancestors 'self' http://localhost:3000 http://localhost:8080;"
         )
 
         return response

@@ -135,3 +135,23 @@ class QuotationResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     items: List[QuotationItemResponse] = []
+
+
+class EmailShareRequest(BaseModel):
+    """Schema for sharing a quotation via email."""
+    recipient_email: str
+
+
+class GeneralShareRequest(BaseModel):
+    """Schema for sharing a quotation via general channels (email, whatsapp)."""
+    channel: str  # "email" or "whatsapp"
+    recipient: str  # recipient email address or WhatsApp phone number
+    base_url: Optional[str] = None
+
+
+class ShareResponse(BaseModel):
+    """Schema for general sharing response."""
+    status: str
+    message: str
+    whatsapp_url: Optional[str] = None
+
