@@ -1,5 +1,6 @@
+import math
 import uuid
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,16 +13,29 @@ from app.repositories.company import CompanyRepository
 from app.repositories.customer_repository import CustomerRepository
 from app.repositories.product_repository import ProductRepository
 from app.repositories.quotation_repository import QuotationRepository
-from app.schemas.quotation import QuotationCreate, QuotationItemCreate, QuotationUpdate
+from app.schemas.quotation import (
+    QuotationCreate,
+    QuotationItemCreate,
+    QuotationStatusUpdate,
+    QuotationUpdate,
+)
 from app.services.base import BaseService
 
 logger = get_logger(__name__)
+
+TWO_PLACES = Decimal("0.01")
 
 
 class QuotationService(BaseService[Quotation, QuotationRepository]):
     """
     Service layer for Quotation operations.
-    Handles GST split calculations, item management, and status lifecycle.
+    Handles:
+      - Line-item discount calculations
+      - Overall discount apportionment to line items
+      - Intra/inter-state GST split
+      - Round-off to nearest rupee
+      - Status lifecycle guards
+      - Quotation-to-invoice conversion readiness
     """
 
     def __init__(self, repository: QuotationRepository) -> None:
@@ -30,16 +44,38 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
         self.company_repo = CompanyRepository()
         self.product_repo = ProductRepository()
 
+    # ─── Calculation helpers ─────────────────────────────────────────────
+
+    @staticmethod
+    def _quantize(value: Decimal) -> Decimal:
+        """Round to 2 decimal places using banker's rounding."""
+        return value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+    def _round_off(self, total: Decimal) -> Decimal:
+        """Calculate round-off to nearest whole rupee."""
+        rounded = Decimal(str(round(float(total))))
+        return self._quantize(rounded - total)
+
     async def _calculate_quotation_totals(
         self,
         db: AsyncSession,
         quotation: Quotation,
         items_data: List[QuotationItemCreate],
+        discount_type: Optional[str],
+        discount_value: Decimal,
     ) -> None:
         """
-        Populate quotation items, calculate subtotal, GST splits, discount
-        and total amount based on customer vs company state.
+        Build line items on the quotation and compute all monetary totals.
+
+        Steps:
+        1. For each line item: compute line subtotal, apply line-level discount
+        2. Sum all line subtotals → overall subtotal
+        3. Apportion overall discount to each line (pro-rata by subtotal share)
+        4. Compute GST on each line's taxable amount
+        5. Split GST into CGST+SGST (intra-state) or IGST (inter-state)
+        6. Sum tax, compute grand total, apply round-off
         """
+        # Resolve customer and company for state comparison
         customer = await self.customer_repo.get_by_id(db, quotation.customer_id)
         if not customer:
             raise NotFoundException("Customer not found.")
@@ -51,15 +87,13 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
             )
         company = companies[0]
 
-        is_intra_state = (
-            customer.state.strip().lower() == company.state.strip().lower()
-        )
+        customer_state = (customer.billing_state or "").strip().lower()
+        company_state = (company.state or "").strip().lower()
+        is_intra_state = customer_state == company_state
 
+        # ─── Phase 1: Build line items ───────────────────────────────────
+        line_items: list[QuotationItem] = []
         subtotal = Decimal("0.00")
-        total_tax = Decimal("0.00")
-
-        # Clear existing items
-        quotation.items.clear()
 
         for item_in in items_data:
             product = await self.product_repo.get_by_id(db, item_in.product_id)
@@ -70,91 +104,143 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
 
             qty = Decimal(str(item_in.quantity))
             price = Decimal(str(item_in.unit_price))
+            gst_rate = Decimal(str(item_in.gst_rate)) if item_in.gst_rate else product.gst_rate
 
-            line_subtotal = qty * price
-            line_tax = line_subtotal * (product.gst_rate / Decimal("100.00"))
-            line_total = line_subtotal + line_tax
+            line_subtotal = self._quantize(qty * price)
+
+            # Line-level discount
+            disc_pct = Decimal(str(item_in.discount_percentage))
+            line_discount = self._quantize(line_subtotal * disc_pct / Decimal("100"))
 
             qi = QuotationItem(
                 product_id=product.id,
-                quantity=item_in.quantity,
-                unit_price=item_in.unit_price,
-                gst_rate_snapshot=product.gst_rate,
-                tax_amount=line_tax,
-                line_total=line_total,
+                description=item_in.description,
+                quantity=qty,
+                unit=item_in.unit or getattr(product, "unit", None),
+                unit_price=price,
+                discount_percentage=disc_pct,
+                discount_amount=line_discount,
+                gst_rate=gst_rate,
+                tax_amount=Decimal("0.00"),   # filled in Phase 3
+                line_total=Decimal("0.00"),    # filled in Phase 3
             )
-            quotation.items.append(qi)
-
+            line_items.append(qi)
             subtotal += line_subtotal
+
+        # ─── Phase 2: Overall discount apportionment ─────────────────────
+        overall_discount = Decimal("0.00")
+        if discount_type == "PERCENTAGE" and discount_value > 0:
+            overall_discount = self._quantize(subtotal * discount_value / Decimal("100"))
+        elif discount_type == "FLAT" and discount_value > 0:
+            overall_discount = self._quantize(min(discount_value, subtotal))
+
+        # ─── Phase 3: Per-line taxable amount, tax, and line total ───────
+        total_tax = Decimal("0.00")
+        total_cgst = Decimal("0.00")
+        total_sgst = Decimal("0.00")
+        total_igst = Decimal("0.00")
+
+        for qi in line_items:
+            line_subtotal = self._quantize(qi.quantity * qi.unit_price)
+
+            # Apportion overall discount pro-rata
+            if subtotal > 0:
+                share = line_subtotal / subtotal
+            else:
+                share = Decimal("0")
+            apportioned_discount = self._quantize(overall_discount * share)
+
+            taxable = line_subtotal - qi.discount_amount - apportioned_discount
+            taxable = max(taxable, Decimal("0.00"))
+
+            line_tax = self._quantize(taxable * qi.gst_rate / Decimal("100"))
+            qi.tax_amount = line_tax
+            qi.line_total = self._quantize(taxable + line_tax)
+
             total_tax += line_tax
 
-        quotation.subtotal = subtotal
+            if is_intra_state:
+                half_tax = self._quantize(line_tax / Decimal("2"))
+                total_cgst += half_tax
+                total_sgst += half_tax
+            else:
+                total_igst += line_tax
 
-        if is_intra_state:
-            quotation.cgst = total_tax / Decimal("2.00")
-            quotation.sgst = total_tax / Decimal("2.00")
-            quotation.igst = Decimal("0.00")
-        else:
-            quotation.igst = total_tax
-            quotation.cgst = Decimal("0.00")
-            quotation.sgst = Decimal("0.00")
+        # ─── Phase 4: Set quotation-level totals ─────────────────────────
+        quotation.items.clear()
+        for qi in line_items:
+            quotation.items.append(qi)
 
-        quotation.total_amount = (
-            subtotal
-            + quotation.cgst
-            + quotation.sgst
-            + quotation.igst
-            - quotation.discount
-        )
+        quotation.subtotal = self._quantize(subtotal)
+        quotation.discount_type = discount_type
+        quotation.discount_value = self._quantize(discount_value)
+        quotation.discount_amount = self._quantize(overall_discount)
+        quotation.tax_amount = self._quantize(total_tax)
+        quotation.cgst = self._quantize(total_cgst)
+        quotation.sgst = self._quantize(total_sgst)
+        quotation.igst = self._quantize(total_igst)
+
+        pre_round = quotation.subtotal - quotation.discount_amount + quotation.tax_amount
+        quotation.round_off = self._round_off(pre_round)
+        quotation.grand_total = self._quantize(pre_round + quotation.round_off)
+
+    # ─── CRUD operations ─────────────────────────────────────────────────
 
     async def create_quotation(
-        self, db: AsyncSession, *, obj_in: QuotationCreate
+        self, db: AsyncSession, *, obj_in: QuotationCreate, user_id: Optional[uuid.UUID] = None
     ) -> Quotation:
         """
-        Create a new quotation with auto-generated quote number and GST calculations.
+        Create a new quotation with auto-generated number and GST calculations.
         """
         # Validate customer exists
         customer = await self.customer_repo.get_by_id(db, obj_in.customer_id)
         if not customer:
             raise NotFoundException("Customer not found.")
 
-        quote_number = await self.repository.generate_quote_number(
-            db, obj_in.quote_date, company_id=obj_in.company_id
+        quotation_number = await self.repository.generate_quotation_number(
+            db, obj_in.quotation_date, company_id=obj_in.company_id
         )
 
         quotation = Quotation(
             company_id=obj_in.company_id,
             customer_id=obj_in.customer_id,
-            quote_number=quote_number,
-            quote_date=obj_in.quote_date,
+            quotation_number=quotation_number,
+            quotation_date=obj_in.quotation_date,
             valid_until=obj_in.valid_until,
+            reference_number=obj_in.reference_number,
+            sales_person=obj_in.sales_person,
             status=QuotationStatus.DRAFT,
-            discount=obj_in.discount,
             notes=obj_in.notes,
+            terms_conditions=obj_in.terms_conditions,
+            created_by=user_id,
+            updated_by=user_id,
         )
 
-        if obj_in.items:
-            await self._calculate_quotation_totals(db, quotation, obj_in.items)
-        else:
-            quotation.subtotal = Decimal("0.00")
-            quotation.cgst = Decimal("0.00")
-            quotation.sgst = Decimal("0.00")
-            quotation.igst = Decimal("0.00")
-            quotation.total_amount = Decimal("0.00")
+        await self._calculate_quotation_totals(
+            db, quotation, obj_in.items,
+            discount_type=obj_in.discount_type,
+            discount_value=obj_in.discount_value,
+        )
 
         created = await self.repository.create(db, obj_in=quotation)
         logger.info(
             "quotation_created",
-            quote_number=created.quote_number,
+            quotation_number=created.quotation_number,
             customer_id=str(created.customer_id),
         )
         return created
 
     async def update_quotation(
-        self, db: AsyncSession, *, db_obj: Quotation, obj_in: QuotationUpdate
+        self,
+        db: AsyncSession,
+        *,
+        db_obj: Quotation,
+        obj_in: QuotationUpdate,
+        user_id: Optional[uuid.UUID] = None,
     ) -> Quotation:
         """
         Update a quotation. Prevents edits once status is CONVERTED.
+        If items are provided, recalculates all totals.
         """
         if db_obj.status == QuotationStatus.CONVERTED:
             raise ValidationException(
@@ -162,35 +248,55 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
             )
 
         update_data = obj_in.model_dump(exclude_unset=True)
-        new_status = update_data.get("status")
 
-        # Recalculate items if provided
-        if "items" in update_data and update_data["items"] is not None:
-            items_data = [QuotationItemCreate(**i) for i in update_data["items"]]
-            await self._calculate_quotation_totals(db, db_obj, items_data)
-            del update_data["items"]
-
-        # Recalculate discount if changed
-        if "discount" in update_data:
-            db_obj.discount = update_data["discount"]
-            db_obj.total_amount = (
-                db_obj.subtotal
-                + db_obj.cgst
-                + db_obj.sgst
-                + db_obj.igst
-                - db_obj.discount
-            )
-            del update_data["discount"]
-
-        # Apply remaining scalar fields
-        for field, value in update_data.items():
-            if field != "status" and hasattr(db_obj, field):
-                setattr(db_obj, field, value)
+        # Scalar field updates (non-computed)
+        scalar_fields = {
+            "customer_id", "quotation_date", "valid_until",
+            "reference_number", "sales_person", "notes", "terms_conditions",
+        }
+        for field in scalar_fields:
+            if field in update_data:
+                setattr(db_obj, field, update_data[field])
 
         # Status transition
-        if new_status and new_status != db_obj.status:
-            db_obj.status = new_status
+        if "status" in update_data and update_data["status"] is not None:
+            new_status = update_data["status"]
+            if new_status != db_obj.status:
+                db_obj.status = new_status
 
+        # Recalculate if items or discount changed
+        if "items" in update_data and update_data["items"] is not None:
+            items_data = [QuotationItemCreate(**i) for i in update_data["items"]]
+            discount_type = update_data.get("discount_type", db_obj.discount_type)
+            discount_value = Decimal(str(update_data.get("discount_value", db_obj.discount_value)))
+            await self._calculate_quotation_totals(
+                db, db_obj, items_data,
+                discount_type=discount_type,
+                discount_value=discount_value,
+            )
+        elif "discount_type" in update_data or "discount_value" in update_data:
+            # Discount changed but items were not re-sent — recalculate using existing items
+            existing_items = [
+                QuotationItemCreate(
+                    product_id=qi.product_id,
+                    description=qi.description,
+                    quantity=qi.quantity,
+                    unit=qi.unit,
+                    unit_price=qi.unit_price,
+                    discount_percentage=qi.discount_percentage,
+                    gst_rate=qi.gst_rate,
+                )
+                for qi in db_obj.items
+            ]
+            discount_type = update_data.get("discount_type", db_obj.discount_type)
+            discount_value = Decimal(str(update_data.get("discount_value", db_obj.discount_value)))
+            await self._calculate_quotation_totals(
+                db, db_obj, existing_items,
+                discount_type=discount_type,
+                discount_value=discount_value,
+            )
+
+        db_obj.updated_by = user_id
         db.add(db_obj)
         await db.flush()
 
@@ -201,12 +307,36 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
         )
         return db_obj
 
+    async def update_status(
+        self,
+        db: AsyncSession,
+        *,
+        db_obj: Quotation,
+        status_in: QuotationStatusUpdate,
+        user_id: Optional[uuid.UUID] = None,
+    ) -> Quotation:
+        """Update only the status of a quotation with lifecycle guards."""
+        if db_obj.status == QuotationStatus.CONVERTED:
+            raise ValidationException(
+                "Cannot change the status of a converted quotation."
+            )
+
+        db_obj.status = status_in.status
+        db_obj.updated_by = user_id
+        db.add(db_obj)
+        await db.flush()
+
+        logger.info(
+            "quotation_status_updated",
+            quotation_id=str(db_obj.id),
+            new_status=status_in.status.value,
+        )
+        return db_obj
+
     async def delete_quotation(
         self, db: AsyncSession, *, id: uuid.UUID
     ) -> Quotation:
-        """
-        Delete a quotation. Blocks deletion if already converted.
-        """
+        """Delete a quotation. Blocks deletion if already converted."""
         quotation = await self.repository.get_by_id(db, id)
         if not quotation:
             raise NotFoundException("Quotation not found.")
@@ -228,17 +358,19 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
         limit: int = 20,
         company_id: Optional[uuid.UUID] = None,
         customer_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
         search: Optional[str] = None,
         sort_by: Optional[str] = None,
-        sort_order: str = "asc",
+        sort_order: str = "desc",
     ) -> tuple[Sequence[Quotation], int]:
-        """Get filtered, paginated quotation list."""
+        """Get filtered, paginated quotation list with total count."""
         items = await self.repository.get_paginated(
             db,
             skip=skip,
             limit=limit,
             company_id=company_id,
             customer_id=customer_id,
+            status=status,
             search=search,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -247,6 +379,7 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
             db,
             company_id=company_id,
             customer_id=customer_id,
+            status=status,
             search=search,
         )
         return items, total

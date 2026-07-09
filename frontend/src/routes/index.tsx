@@ -13,17 +13,21 @@ import { ChangePasswordPage } from '../pages/ChangePasswordPage';
 import { RegisterStaffPage } from '../pages/RegisterStaffPage';
 import { NotFoundPage } from '../pages/ErrorPages';
 
-// Operational Page Placeholders
-import {
-  DashboardPage,
-  ReportsPage,
-} from '../pages/Placeholders';
+// Operational ERP Pages
+import { DashboardPage } from '../pages/DashboardPage';
+import { ReportsPage } from '../pages/ReportsPage';
+import { InvoicesPage } from '../pages/InvoicesPage';
+import { PurchaseOrdersPage } from '../pages/PurchaseOrdersPage';
+import { PaymentsPage } from '../pages/PaymentsPage';
+import { ExpensesPage } from '../pages/ExpensesPage';
+
 import { UserManagementPage } from '../pages/UserManagementPage';
 import { CompanySettingsPage } from '../pages/CompanySettingsPage';
 import { CustomersPage } from '../pages/CustomersPage';
 import { VendorsPage } from '../pages/VendorsPage';
 import { ProductsPage } from '../pages/ProductsPage';
 import { TaxConfigurationPage } from '../pages/TaxConfigurationPage';
+import { QuotationsPage } from '../pages/QuotationsPage';
 
 export const router = createBrowserRouter([
   // Fallback Route: Redirect to dashboard if logged in, otherwise login
@@ -91,6 +95,56 @@ export const router = createBrowserRouter([
       <PrivateRoute>
         <DashboardLayout>
           <ProductsPage />
+        </DashboardLayout>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/quotations',
+    element: (
+      <PrivateRoute>
+        <DashboardLayout>
+          <QuotationsPage />
+        </DashboardLayout>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/invoices',
+    element: (
+      <PrivateRoute>
+        <DashboardLayout>
+          <InvoicesPage />
+        </DashboardLayout>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/purchase-orders',
+    element: (
+      <PrivateRoute>
+        <DashboardLayout>
+          <PurchaseOrdersPage />
+        </DashboardLayout>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/payments',
+    element: (
+      <PrivateRoute>
+        <DashboardLayout>
+          <PaymentsPage />
+        </DashboardLayout>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/expenses',
+    element: (
+      <PrivateRoute>
+        <DashboardLayout>
+          <ExpensesPage />
         </DashboardLayout>
       </PrivateRoute>
     ),

@@ -35,6 +35,11 @@ import {
   Sun,
   KeyRound,
   Percent,
+  FileText as QuotationsIcon,
+  Receipt as InvoicesIcon,
+  ShoppingBag as PoIcon,
+  CreditCard as PaymentsIcon,
+  TrendingDown as ExpensesIcon,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useAppTheme } from '../hooks/useAppTheme';
@@ -87,6 +92,11 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
     { text: 'Products', icon: <ProductIcon size={20} />, path: '/products', adminOnly: false },
     { text: 'Customers', icon: <CustomersIcon size={20} />, path: '/customers', adminOnly: false },
     { text: 'Vendors', icon: <VendorsIcon size={20} />, path: '/vendors', adminOnly: false },
+    { text: 'Quotations', icon: <QuotationsIcon size={20} />, path: '/quotations', adminOnly: false },
+    { text: 'Invoices', icon: <InvoicesIcon size={20} />, path: '/invoices', adminOnly: false },
+    { text: 'Purchase Orders', icon: <PoIcon size={20} />, path: '/purchase-orders', adminOnly: false },
+    { text: 'Payments', icon: <PaymentsIcon size={20} />, path: '/payments', adminOnly: false },
+    { text: 'Expenses', icon: <ExpensesIcon size={20} />, path: '/expenses', adminOnly: false },
     { text: 'Reports', icon: <ReportsIcon size={20} />, path: '/reports', adminOnly: false },
     { text: 'Company Settings', icon: <CompanyIcon size={20} />, path: '/company', adminOnly: true },
     { text: 'Tax Configuration', icon: <Percent size={20} />, path: '/taxes', adminOnly: false },

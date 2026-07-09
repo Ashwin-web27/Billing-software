@@ -150,3 +150,32 @@ class ProfitLossReportResponse(BaseModel):
     expenses: Decimal
     gross_profit: Decimal
     net_profit: Decimal
+
+
+class CustomerQuotationSummary(BaseModel):
+    customer_id: uuid.UUID
+    customer_name: str
+    quotation_count: int
+    total_amount: Decimal
+
+
+class MonthlyQuotationSummary(BaseModel):
+    month: str  # YYYY-MM
+    quotation_count: int
+    total_amount: Decimal
+
+
+class QuotationReportResponse(BaseModel):
+    total_quotations: int
+    draft_quotations: int
+    sent_quotations: int
+    accepted_quotations: int
+    rejected_quotations: int
+    expired_quotations: int
+    converted_quotations: int
+    total_value: Decimal
+    accepted_value: Decimal
+    converted_value: Decimal
+    monthly_summary: List[MonthlyQuotationSummary]
+    customer_wise_summary: List[CustomerQuotationSummary]
+

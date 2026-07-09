@@ -330,18 +330,19 @@ class Quotation(Base):
 
     __tablename__ = "quotations"
     __table_args__ = (
-        UniqueConstraint("quote_number", name="uq_quote_number"),
+        UniqueConstraint("quotation_number", name="uq_quotation_number"),
         CheckConstraint("subtotal >= 0", name="chk_quotations_subtotal"),
+        CheckConstraint("discount_amount >= 0", name="chk_quotations_discount_amount"),
+        CheckConstraint("tax_amount >= 0", name="chk_quotations_tax_amount"),
         CheckConstraint("cgst >= 0", name="chk_quotations_cgst"),
         CheckConstraint("sgst >= 0", name="chk_quotations_sgst"),
         CheckConstraint("igst >= 0", name="chk_quotations_igst"),
-        CheckConstraint("discount >= 0", name="chk_quotations_discount"),
-        CheckConstraint("total_amount >= 0", name="chk_quotations_total"),
+        CheckConstraint("grand_total >= 0", name="chk_quotations_grand_total"),
         Index("idx_quotations_company_id", "company_id"),
         Index("idx_quotations_customer_id", "customer_id"),
         Index("idx_quotations_status", "status"),
-        Index("idx_quotations_quote_date", "quote_date"),
-        Index("idx_quotations_quote_number", "quote_number"),
+        Index("idx_quotations_quotation_date", "quotation_date"),
+        Index("idx_quotations_quotation_number", "quotation_number"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -359,19 +360,26 @@ class Quotation(Base):
         ForeignKey("customers.id", onupdate="CASCADE", ondelete="RESTRICT"),
         nullable=False,
     )
-    quote_number: Mapped[str] = mapped_column(String(50), nullable=False)
-    quote_date: Mapped[date] = mapped_column(
+    quotation_number: Mapped[str] = mapped_column(String(50), nullable=False)
+    quotation_date: Mapped[date] = mapped_column(
         Date, nullable=False, server_default=text("CURRENT_DATE")
     )
     valid_until: Mapped[Optional[date]] = mapped_column(
         Date, nullable=True
     )
-    status: Mapped[QuotationStatus] = mapped_column(
-        Enum(QuotationStatus, name="quotation_status", create_type=False),
-        nullable=False,
-        server_default="DRAFT",
-    )
+    reference_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    sales_person: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     subtotal: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, server_default="0.00"
+    )
+    discount_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    discount_value: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, server_default="0.00"
+    )
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, server_default="0.00"
+    )
+    tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0.00"
     )
     cgst: Mapped[Decimal] = mapped_column(
@@ -383,13 +391,29 @@ class Quotation(Base):
     igst: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0.00"
     )
-    discount: Mapped[Decimal] = mapped_column(
+    round_off: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, server_default="0.00"
+    )
+    grand_total: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0.00"
     )
-    total_amount: Mapped[Decimal] = mapped_column(
-        Numeric(14, 2), nullable=False, server_default="0.00"
+    status: Mapped[QuotationStatus] = mapped_column(
+        Enum(QuotationStatus, name="quotation_status", create_type=False),
+        nullable=False,
+        server_default="DRAFT",
     )
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    terms_conditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True),
         nullable=False,
@@ -417,10 +441,16 @@ class Quotation(Base):
     invoices: Mapped[List["Invoice"]] = relationship(
         "Invoice", back_populates="quotation", lazy="selectin"
     )
+    creator: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[created_by]
+    )
+    updater: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[updated_by]
+    )
 
     def __repr__(self) -> str:
         return (
-            f"<Quotation(id={self.id}, number={self.quote_number!r}, "
+            f"<Quotation(id={self.id}, number={self.quotation_number!r}, "
             f"status={self.status})>"
         )
 
@@ -430,16 +460,18 @@ class QuotationItem(Base):
     Maps to the ``quotation_items`` table.
 
     Line items within a quotation. Uses ``NUMERIC(12,3)`` for quantity
-    to support fractional units (e.g., kg, litres).
+    to support fractional units.
     """
 
     __tablename__ = "quotation_items"
     __table_args__ = (
         CheckConstraint("quantity > 0", name="chk_qi_quantity"),
         CheckConstraint("unit_price >= 0", name="chk_qi_unit_price"),
+        CheckConstraint("discount_percentage >= 0 AND discount_percentage <= 100", name="chk_qi_discount_percentage"),
+        CheckConstraint("discount_amount >= 0", name="chk_qi_discount_amount"),
         CheckConstraint(
-            "gst_rate_snapshot >= 0 AND gst_rate_snapshot <= 100",
-            name="chk_qi_gst_snapshot",
+            "gst_rate >= 0 AND gst_rate <= 100",
+            name="chk_qi_gst_rate",
         ),
         CheckConstraint("tax_amount >= 0", name="chk_qi_tax_amount"),
         CheckConstraint("line_total >= 0", name="chk_qi_line_total"),
@@ -463,20 +495,38 @@ class QuotationItem(Base):
         ForeignKey("products.id", onupdate="CASCADE", ondelete="RESTRICT"),
         nullable=False,
     )
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     quantity: Mapped[Decimal] = mapped_column(
         Numeric(12, 3), nullable=False
     )
+    unit: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     unit_price: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False
     )
-    gst_rate_snapshot: Mapped[Decimal] = mapped_column(
-        Numeric(5, 2), nullable=False
+    discount_percentage: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, server_default="0.00"
+    )
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default="0.00"
+    )
+    gst_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, server_default="0.00"
     )
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, server_default="0.00"
     )
     line_total: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, server_default="0.00"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default="NOW()",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default="NOW()",
     )
 
     # --- Relationships ---

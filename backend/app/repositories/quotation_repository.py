@@ -4,50 +4,56 @@ from typing import Optional, Sequence
 
 from sqlalchemy import func, select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.models.invoicing import Quotation
+from app.models.invoicing import Quotation, QuotationItem
 from app.repositories.base import BaseRepository
 
 
 class QuotationRepository(BaseRepository[Quotation]):
     """
     Repository for Quotation entity operations.
-    Handles quote number generation and paginated queries.
+    Handles quotation number generation (QT-YYYY-XXXXXX) and paginated queries
+    with eager-loading of items.
     """
 
     def __init__(self):
         super().__init__(Quotation)
 
-    async def get_by_quote_number(
-        self, db: AsyncSession, quote_number: str
-    ) -> Optional[Quotation]:
-        """Retrieve a quotation by its unique quote number."""
+    async def get_by_id(self, db: AsyncSession, id: uuid.UUID) -> Optional[Quotation]:
+        """Retrieve a quotation by ID with items eagerly loaded."""
         result = await db.execute(
-            select(self.model).filter(self.model.quote_number == quote_number)
+            select(self.model)
+            .options(selectinload(self.model.items))
+            .filter(self.model.id == id)
         )
         return result.scalars().first()
 
-    async def generate_quote_number(
-        self, db: AsyncSession, quote_date: date, company_id: Optional[uuid.UUID] = None
+    async def get_by_quotation_number(
+        self, db: AsyncSession, quotation_number: str
+    ) -> Optional[Quotation]:
+        """Retrieve a quotation by its unique quotation number."""
+        result = await db.execute(
+            select(self.model)
+            .options(selectinload(self.model.items))
+            .filter(self.model.quotation_number == quotation_number)
+        )
+        return result.scalars().first()
+
+    async def generate_quotation_number(
+        self, db: AsyncSession, quotation_date: date, company_id: Optional[uuid.UUID] = None
     ) -> str:
         """
-        Generate chronological quote number using company settings: [Prefix]-YYYYMMDD-XXXX.
+        Generate a sequential quotation number in the format QT-YYYY-XXXXXX.
+        Uses the year from the quotation date and auto-increments the sequence.
         """
-        quotation_prefix = "QT-"
-        if company_id:
-            from app.models.company import Company
-            company_res = await db.execute(select(Company).filter(Company.id == company_id))
-            company = company_res.scalars().first()
-            if company and company.quotation_prefix:
-                quotation_prefix = company.quotation_prefix
-
-        date_str = quote_date.strftime("%Y%m%d")
-        prefix = f"{quotation_prefix}{date_str}-"
+        year_str = quotation_date.strftime("%Y")
+        prefix = f"QT-{year_str}-"
 
         result = await db.execute(
-            select(self.model.quote_number)
-            .filter(self.model.quote_number.like(f"{prefix}%"))
-            .order_by(self.model.quote_number.desc())
+            select(self.model.quotation_number)
+            .filter(self.model.quotation_number.like(f"{prefix}%"))
+            .order_by(self.model.quotation_number.desc())
             .limit(1)
         )
         last = result.scalar()
@@ -61,7 +67,7 @@ class QuotationRepository(BaseRepository[Quotation]):
         else:
             next_seq = 1
 
-        return f"{prefix}{next_seq:04d}"
+        return f"{prefix}{next_seq:06d}"
 
     async def get_paginated(
         self,
@@ -71,12 +77,13 @@ class QuotationRepository(BaseRepository[Quotation]):
         limit: int = 20,
         company_id: Optional[uuid.UUID] = None,
         customer_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
         search: Optional[str] = None,
         sort_by: Optional[str] = None,
-        sort_order: str = "asc",
+        sort_order: str = "desc",
     ) -> Sequence[Quotation]:
-        """Get paginated quotations with optional search and sorting."""
-        query = select(self.model)
+        """Get paginated quotations with optional filters, search, and sorting."""
+        query = select(self.model).options(selectinload(self.model.items))
 
         if company_id:
             query = query.filter(self.model.company_id == company_id)
@@ -84,23 +91,38 @@ class QuotationRepository(BaseRepository[Quotation]):
         if customer_id:
             query = query.filter(self.model.customer_id == customer_id)
 
-        if search:
-            query = query.filter(self.model.quote_number.ilike(f"%{search}%"))
+        if status:
+            query = query.filter(self.model.status == status)
 
-        if sort_by and hasattr(self.model, sort_by):
+        if search:
+            search_pattern = f"%{search}%"
+            query = query.filter(
+                or_(
+                    self.model.quotation_number.ilike(search_pattern),
+                    self.model.reference_number.ilike(search_pattern),
+                    self.model.sales_person.ilike(search_pattern),
+                )
+            )
+
+        # Sorting
+        allowed_sort_fields = {
+            "quotation_number", "quotation_date", "grand_total",
+            "status", "created_at", "valid_until",
+        }
+        if sort_by and sort_by in allowed_sort_fields and hasattr(self.model, sort_by):
             sort_field = getattr(self.model, sort_by)
-            if sort_order == "desc":
-                query = query.order_by(sort_field.desc())
-            else:
+            if sort_order == "asc":
                 query = query.order_by(sort_field.asc())
+            else:
+                query = query.order_by(sort_field.desc())
         else:
             query = query.order_by(
-                self.model.quote_date.desc(),
-                self.model.quote_number.desc(),
+                self.model.created_at.desc(),
+                self.model.quotation_number.desc(),
             )
 
         result = await db.execute(query.offset(skip).limit(limit))
-        return result.scalars().all()
+        return result.scalars().unique().all()
 
     async def count_paginated(
         self,
@@ -108,9 +130,10 @@ class QuotationRepository(BaseRepository[Quotation]):
         *,
         company_id: Optional[uuid.UUID] = None,
         customer_id: Optional[uuid.UUID] = None,
+        status: Optional[str] = None,
         search: Optional[str] = None,
     ) -> int:
-        """Count total quotation records matching the criteria."""
+        """Count total quotation records matching the filter criteria."""
         query = select(func.count(self.model.id))
 
         if company_id:
@@ -119,8 +142,18 @@ class QuotationRepository(BaseRepository[Quotation]):
         if customer_id:
             query = query.filter(self.model.customer_id == customer_id)
 
+        if status:
+            query = query.filter(self.model.status == status)
+
         if search:
-            query = query.filter(self.model.quote_number.ilike(f"%{search}%"))
+            search_pattern = f"%{search}%"
+            query = query.filter(
+                or_(
+                    self.model.quotation_number.ilike(search_pattern),
+                    self.model.reference_number.ilike(search_pattern),
+                    self.model.sales_person.ilike(search_pattern),
+                )
+            )
 
         result = await db.execute(query)
         return result.scalar() or 0

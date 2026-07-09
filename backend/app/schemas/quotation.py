@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.db.base import QuotationStatus
 
@@ -12,8 +12,12 @@ class QuotationItemCreate(BaseModel):
     """Schema for adding an item to a quotation."""
 
     product_id: uuid.UUID
-    quantity: Decimal = Field(..., gt=0)
-    unit_price: Decimal = Field(..., ge=0)
+    description: Optional[str] = None
+    quantity: Decimal = Field(..., gt=0, description="Quantity of the product")
+    unit: Optional[str] = Field(None, max_length=20)
+    unit_price: Decimal = Field(..., ge=0, description="Unit price of the product")
+    discount_percentage: Decimal = Field(default=Decimal("0.00"), ge=0, le=100)
+    gst_rate: Decimal = Field(default=Decimal("0.00"), ge=0, le=100)
 
 
 class QuotationItemResponse(BaseModel):
@@ -24,9 +28,13 @@ class QuotationItemResponse(BaseModel):
     id: uuid.UUID
     quotation_id: uuid.UUID
     product_id: uuid.UUID
+    description: Optional[str] = None
     quantity: Decimal
+    unit: Optional[str] = None
     unit_price: Decimal
-    gst_rate_snapshot: Decimal
+    discount_percentage: Decimal
+    discount_amount: Decimal
+    gst_rate: Decimal
     tax_amount: Decimal
     line_total: Decimal
 
@@ -36,24 +44,51 @@ class QuotationCreate(BaseModel):
 
     company_id: uuid.UUID
     customer_id: uuid.UUID
-    quote_date: date = Field(default_factory=date.today)
+    quotation_date: date = Field(default_factory=date.today)
     valid_until: Optional[date] = None
-    status: QuotationStatus = QuotationStatus.DRAFT
-    discount: Decimal = Field(default=Decimal("0.00"), ge=0)
+    reference_number: Optional[str] = Field(None, max_length=100)
+    sales_person: Optional[str] = Field(None, max_length=100)
+    discount_type: Optional[str] = Field(None, description="PERCENTAGE or FLAT")
+    discount_value: Decimal = Field(default=Decimal("0.00"), ge=0)
     notes: Optional[str] = None
-    items: List[QuotationItemCreate] = []
+    terms_conditions: Optional[str] = None
+    items: List[QuotationItemCreate] = Field(..., min_length=1, description="Quotation must contain at least one item")
+
+    @field_validator("discount_type")
+    @classmethod
+    def validate_discount_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ("PERCENTAGE", "FLAT"):
+            raise ValueError("discount_type must be either PERCENTAGE or FLAT")
+        return v
 
 
 class QuotationUpdate(BaseModel):
     """Schema for updating an existing quotation."""
 
     customer_id: Optional[uuid.UUID] = None
-    quote_date: Optional[date] = None
+    quotation_date: Optional[date] = None
     valid_until: Optional[date] = None
+    reference_number: Optional[str] = Field(None, max_length=100)
+    sales_person: Optional[str] = Field(None, max_length=100)
+    discount_type: Optional[str] = None
+    discount_value: Optional[Decimal] = Field(None, ge=0)
     status: Optional[QuotationStatus] = None
-    discount: Optional[Decimal] = Field(None, ge=0)
     notes: Optional[str] = None
+    terms_conditions: Optional[str] = None
     items: Optional[List[QuotationItemCreate]] = None
+
+    @field_validator("discount_type")
+    @classmethod
+    def validate_discount_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ("PERCENTAGE", "FLAT"):
+            raise ValueError("discount_type must be either PERCENTAGE or FLAT")
+        return v
+
+
+class QuotationStatusUpdate(BaseModel):
+    """Schema for updating quotation status only."""
+
+    status: QuotationStatus
 
 
 class QuotationResponse(BaseModel):
@@ -64,17 +99,26 @@ class QuotationResponse(BaseModel):
     id: uuid.UUID
     company_id: uuid.UUID
     customer_id: uuid.UUID
-    quote_number: str
-    quote_date: date
+    quotation_number: str
+    quotation_date: date
     valid_until: Optional[date] = None
-    status: QuotationStatus
+    reference_number: Optional[str] = None
+    sales_person: Optional[str] = None
     subtotal: Decimal
+    discount_type: Optional[str] = None
+    discount_value: Decimal
+    discount_amount: Decimal
+    tax_amount: Decimal
     cgst: Decimal
     sgst: Decimal
     igst: Decimal
-    discount: Decimal
-    total_amount: Decimal
+    round_off: Decimal
+    grand_total: Decimal
+    status: QuotationStatus
     notes: Optional[str] = None
+    terms_conditions: Optional[str] = None
+    created_by: Optional[uuid.UUID] = None
+    updated_by: Optional[uuid.UUID] = None
     created_at: datetime
     updated_at: datetime
     items: List[QuotationItemResponse] = []

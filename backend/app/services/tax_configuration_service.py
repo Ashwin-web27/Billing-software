@@ -195,7 +195,7 @@ class TaxConfigurationService(BaseService[TaxConfiguration, TaxConfigurationRepo
             .join(Product)
             .filter(
                 Product.company_id == company_id,
-                QuotationItem.gst_rate_snapshot == db_obj.tax_percentage,
+                QuotationItem.gst_rate == db_obj.tax_percentage,
             )
         )
         if (await db.execute(q_stmt)).scalars().first():
