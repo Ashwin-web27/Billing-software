@@ -13,6 +13,7 @@ Usage::
 
 # --- Company Module ---
 from app.models.company import Company, Expense, User, Vendor  # noqa: F401
+from app.models.tax_configuration import TaxConfiguration  # noqa: F401
 
 # --- Inventory Module ---
 from app.models.inventory import (  # noqa: F401
@@ -52,6 +53,7 @@ __all__ = [
     "User",
     "Vendor",
     "Expense",
+    "TaxConfiguration",
     # Inventory
     "Product",
     "PurchaseOrder",

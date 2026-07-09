@@ -108,7 +108,13 @@ class PurchaseOrderService(BaseService[PurchaseOrder, PurchaseOrderRepository]):
         """
         Create a new Purchase Order, generating its sequence number and calculating line totals.
         """
-        po_number = await self.repository.generate_po_number(db, obj_in.po_date)
+        vendor = await self.vendor_repo.get_by_id(db, obj_in.vendor_id)
+        if not vendor:
+            raise NotFoundException("Vendor not found.")
+
+        po_number = await self.repository.generate_po_number(
+            db, obj_in.po_date, company_id=vendor.company_id
+        )
 
         po = PurchaseOrder(
             vendor_id=obj_in.vendor_id,

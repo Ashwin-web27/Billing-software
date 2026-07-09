@@ -94,7 +94,7 @@ class AuthService:
         token_data = {
             "sub": str(user.id),
             "email": user.email,
-            "role": user.role.value,
+            "role": getattr(user.role, "value", user.role),
         }
 
         access_token = create_access_token(

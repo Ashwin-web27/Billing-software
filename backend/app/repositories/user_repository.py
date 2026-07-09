@@ -98,7 +98,7 @@ class UserRepository(BaseRepository[User]):
         result = await db.execute(
             select(func.count(self.model.id)).filter(
                 self.model.company_id == company_id,
-                self.model.role == UserRole.ADMIN,
+                self.model.role == "ADMIN",
                 self.model.status == UserStatus.ACTIVE,
             )
         )

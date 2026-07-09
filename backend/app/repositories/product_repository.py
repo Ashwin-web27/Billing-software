@@ -19,40 +19,34 @@ class ProductRepository(BaseRepository[Product]):
     def __init__(self):
         super().__init__(Product)
 
-    async def get_by_sku(self, db: AsyncSession, company_id: uuid.UUID, sku: str) -> Optional[Product]:
+    async def get_by_sku(self, db: AsyncSession, company_id: Optional[uuid.UUID], sku: str) -> Optional[Product]:
         """
         Look up a product by unique SKU within a company.
         """
-        result = await db.execute(
-            select(self.model).filter(
-                self.model.company_id == company_id,
-                self.model.sku == sku
-            )
-        )
+        stmt = select(self.model).filter(self.model.sku == sku)
+        if company_id is not None:
+            stmt = stmt.filter(self.model.company_id == company_id)
+        result = await db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_barcode(self, db: AsyncSession, company_id: uuid.UUID, barcode: str) -> Optional[Product]:
+    async def get_by_barcode(self, db: AsyncSession, company_id: Optional[uuid.UUID], barcode: str) -> Optional[Product]:
         """
         Look up a product by unique barcode within a company.
         """
-        result = await db.execute(
-            select(self.model).filter(
-                self.model.company_id == company_id,
-                self.model.barcode == barcode
-            )
-        )
+        stmt = select(self.model).filter(self.model.barcode == barcode)
+        if company_id is not None:
+            stmt = stmt.filter(self.model.company_id == company_id)
+        result = await db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_product_code(self, db: AsyncSession, company_id: uuid.UUID, product_code: str) -> Optional[Product]:
+    async def get_by_product_code(self, db: AsyncSession, company_id: Optional[uuid.UUID], product_code: str) -> Optional[Product]:
         """
         Look up a product by unique product code within a company.
         """
-        result = await db.execute(
-            select(self.model).filter(
-                self.model.company_id == company_id,
-                self.model.product_code == product_code
-            )
-        )
+        stmt = select(self.model).filter(self.model.product_code == product_code)
+        if company_id is not None:
+            stmt = stmt.filter(self.model.company_id == company_id)
+        result = await db.execute(stmt)
         return result.scalars().first()
 
     def _build_filtered_query(

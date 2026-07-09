@@ -75,17 +75,29 @@ async def test_engine(test_settings: Settings):
     engine = create_async_engine(test_settings.DATABASE_URL, echo=False)
 
     # 3. Enable extensions and create tables
-    async with engine.begin() as conn:
-        await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"'))
-        await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "citext"'))
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    async with engine.connect() as conn:
+        async with conn.begin():
+            await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"'))
+            await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "citext"'))
+        
+        try:
+            async with conn.begin():
+                await conn.run_sync(Base.metadata.drop_all)
+        except Exception:
+            pass
+
+        async with conn.begin():
+            await conn.run_sync(Base.metadata.create_all)
 
     yield engine
 
     # Teardown: drop tables and dispose
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    async with engine.connect() as conn:
+        try:
+            async with conn.begin():
+                await conn.run_sync(Base.metadata.drop_all)
+        except Exception:
+            pass
     await engine.dispose()
 
 

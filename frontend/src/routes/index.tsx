@@ -17,12 +17,13 @@ import { NotFoundPage } from '../pages/ErrorPages';
 import {
   DashboardPage,
   ReportsPage,
-  CompanySettingsPage,
-  UserManagementPage,
 } from '../pages/Placeholders';
+import { UserManagementPage } from '../pages/UserManagementPage';
+import { CompanySettingsPage } from '../pages/CompanySettingsPage';
 import { CustomersPage } from '../pages/CustomersPage';
 import { VendorsPage } from '../pages/VendorsPage';
 import { ProductsPage } from '../pages/ProductsPage';
+import { TaxConfigurationPage } from '../pages/TaxConfigurationPage';
 
 export const router = createBrowserRouter([
   // Fallback Route: Redirect to dashboard if logged in, otherwise login
@@ -135,14 +136,26 @@ export const router = createBrowserRouter([
     ),
   },
 
-  // Admin-only Routes
+  // Admin-only & Staff Read-only Routes
   {
     path: '/company',
     element: (
       <PrivateRoute>
-        <RoleRoute allowedRoles={['ADMIN']}>
+        <RoleRoute allowedRoles={['ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF']}>
           <DashboardLayout>
             <CompanySettingsPage />
+          </DashboardLayout>
+        </RoleRoute>
+      </PrivateRoute>
+    ),
+  },
+  {
+    path: '/taxes',
+    element: (
+      <PrivateRoute>
+        <RoleRoute allowedRoles={['ADMIN', 'MANAGER', 'ACCOUNTANT', 'STAFF']}>
+          <DashboardLayout>
+            <TaxConfigurationPage />
           </DashboardLayout>
         </RoleRoute>
       </PrivateRoute>

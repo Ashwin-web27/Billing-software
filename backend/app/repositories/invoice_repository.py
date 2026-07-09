@@ -30,13 +30,26 @@ class InvoiceRepository(BaseRepository[Invoice]):
         return result.scalars().first()
 
     async def generate_invoice_number(
-        self, db: AsyncSession, invoice_date: date
+        self, db: AsyncSession, invoice_date: date, company_id: Optional[uuid.UUID] = None
     ) -> str:
         """
-        Generate chronological invoice number: INV-YYYYMMDD-XXXX.
+        Generate chronological invoice number using company settings: [Prefix]-YYYYMMDD-XXXX.
         """
+        invoice_prefix = "INV-"
+        start_num = 1
+
+        if company_id:
+            from app.models.company import Company
+            company_res = await db.execute(select(Company).filter(Company.id == company_id))
+            company = company_res.scalars().first()
+            if company:
+                if company.invoice_prefix:
+                    invoice_prefix = company.invoice_prefix
+                if company.auto_increment_number:
+                    start_num = company.auto_increment_number
+
         date_str = invoice_date.strftime("%Y%m%d")
-        prefix = f"INV-{date_str}-"
+        prefix = f"{invoice_prefix}{date_str}-"
 
         result = await db.execute(
             select(self.model.invoice_number)
@@ -51,9 +64,9 @@ class InvoiceRepository(BaseRepository[Invoice]):
                 seq_str = last.split("-")[-1]
                 next_seq = int(seq_str) + 1
             except (ValueError, IndexError):
-                next_seq = 1
+                next_seq = start_num
         else:
-            next_seq = 1
+            next_seq = start_num
 
         return f"{prefix}{next_seq:04d}"
 

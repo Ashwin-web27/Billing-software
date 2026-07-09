@@ -27,6 +27,7 @@ from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.reports import router as reports_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.uploads import router as uploads_router
+from app.api.v1.taxes import router as taxes_router
 
 router.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 router.include_router(setup_router, prefix="/setup", tags=["Setup"])
@@ -47,5 +48,6 @@ router.include_router(dashboard_router, prefix="/dashboard", tags=["Dashboard"])
 router.include_router(reports_router, prefix="/reports", tags=["Reports & Analytics"])
 router.include_router(audit_router, prefix="/audit-logs", tags=["Audit Logs"])
 router.include_router(uploads_router, prefix="/uploads", tags=["File Uploads"])
+router.include_router(taxes_router, prefix="/taxes", tags=["Tax Configuration"])
 
 

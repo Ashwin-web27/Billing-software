@@ -49,7 +49,7 @@ class RegisterService:
             email=obj_in.email.lower(),
             phone=obj_in.phone,
             password_hash=hashed_password,
-            role=UserRole.STAFF,
+            role=obj_in.role,
             status=UserStatus.ACTIVE,
             email_verified=False,
             phone_verified=False,

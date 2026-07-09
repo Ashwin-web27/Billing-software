@@ -116,7 +116,7 @@ class EnterpriseAuthService:
         token_data = {
             "sub": str(user.id),
             "email": user.email,
-            "role": user.role.value,
+            "role": getattr(user.role, "value", user.role),
         }
         new_access_token = create_access_token(data=token_data, expires_delta=access_token_expires)
 

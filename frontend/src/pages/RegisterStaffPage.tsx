@@ -11,6 +11,7 @@ import {
   CardContent,
   Avatar,
   Divider,
+  MenuItem,
 } from '@mui/material';
 import { UserPlus, ArrowLeft } from 'lucide-react';
 import { InputField, PasswordField } from '../components/Input';
@@ -29,6 +30,7 @@ const registerStaffSchema = z
     full_name: z.string().min(1, 'Full Name is required').max(255),
     email: z.string().email('Invalid email address'),
     phone: z.string().regex(PHONE_REGEX, 'Phone must be 10-15 digits'),
+    role: z.string().min(1, 'Role is required').max(100).default('STAFF'),
     password: z.string().min(8, 'Password must be at least 8 characters long'),
     confirm_password: z.string(),
   })
@@ -54,12 +56,13 @@ export const RegisterStaffPage: React.FC = () => {
     watch,
     formState: { errors },
   } = useForm<RegisterStaffFormValues>({
-    resolver: zodResolver(registerStaffSchema),
+    resolver: zodResolver(registerStaffSchema) as any,
     mode: 'onChange',
     defaultValues: {
       full_name: '',
       email: '',
       phone: '',
+      role: 'STAFF',
       password: '',
       confirm_password: '',
     },
@@ -75,6 +78,7 @@ export const RegisterStaffPage: React.FC = () => {
         full_name: values.full_name,
         email: values.email.trim(),
         phone: values.phone.trim(),
+        role: values.role,
         password: values.password,
       };
 
@@ -129,7 +133,7 @@ export const RegisterStaffPage: React.FC = () => {
                 Register Staff
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Onboard a new employee. They will be assigned the <strong>STAFF</strong> role and linked to your company.
+                Onboard a new employee. They will be assigned a role and linked to your company.
               </Typography>
             </Box>
           </Box>
@@ -138,13 +142,24 @@ export const RegisterStaffPage: React.FC = () => {
 
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <Grid container spacing={2.5}>
-              <Grid size={12}>
+              <Grid size={{ xs: 12, sm: 6 }}>
                 <InputField
                   label="Full Name"
                   placeholder="Enter employee's full name"
                   error={!!errors.full_name}
                   helperText={errors.full_name?.message}
                   {...register('full_name')}
+                  disabled={loading}
+                />
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <InputField
+                  label="Role"
+                  placeholder="e.g. STAFF, MANAGER, Sales, HR"
+                  error={!!errors.role}
+                  helperText={errors.role?.message}
+                  {...register('role')}
                   disabled={loading}
                 />
               </Grid>

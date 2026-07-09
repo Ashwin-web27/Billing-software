@@ -15,7 +15,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     phone: Optional[str] = Field(None, max_length=15)
     password: str = Field(..., min_length=8)
-    role: UserRole = UserRole.STAFF
+    role: str = "STAFF"
     status: UserStatus = UserStatus.ACTIVE
 
 
@@ -26,7 +26,7 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = Field(None, max_length=15)
     password: Optional[str] = Field(None, min_length=8)
-    role: Optional[UserRole] = None
+    role: Optional[str] = None
     status: Optional[UserStatus] = None
 
 
@@ -40,7 +40,7 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     phone: Optional[str] = None
-    role: UserRole
+    role: str
     status: UserStatus
     created_at: datetime
     updated_at: datetime

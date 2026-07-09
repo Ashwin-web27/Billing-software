@@ -28,13 +28,21 @@ class QuotationRepository(BaseRepository[Quotation]):
         return result.scalars().first()
 
     async def generate_quote_number(
-        self, db: AsyncSession, quote_date: date
+        self, db: AsyncSession, quote_date: date, company_id: Optional[uuid.UUID] = None
     ) -> str:
         """
-        Generate chronological quote number: QT-YYYYMMDD-XXXX.
+        Generate chronological quote number using company settings: [Prefix]-YYYYMMDD-XXXX.
         """
+        quotation_prefix = "QT-"
+        if company_id:
+            from app.models.company import Company
+            company_res = await db.execute(select(Company).filter(Company.id == company_id))
+            company = company_res.scalars().first()
+            if company and company.quotation_prefix:
+                quotation_prefix = company.quotation_prefix
+
         date_str = quote_date.strftime("%Y%m%d")
-        prefix = f"QT-{date_str}-"
+        prefix = f"{quotation_prefix}{date_str}-"
 
         result = await db.execute(
             select(self.model.quote_number)

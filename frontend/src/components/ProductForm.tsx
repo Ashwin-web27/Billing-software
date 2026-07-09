@@ -13,6 +13,7 @@ import { productFormSchema, type ProductFormValues } from '../utils/product.vali
 import { InputField } from './Input';
 import { PrimaryButton, SecondaryButton } from './Button';
 import { useVendors } from '../hooks/useVendors';
+import { useTaxes } from '../hooks/useTaxes';
 import type { Product } from '../types/product';
 
 interface ProductFormProps {
@@ -54,6 +55,26 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     page_size: 1000,
     status: 'ACTIVE',
   });
+
+  // Load active taxes list
+  const { data: taxesData } = useTaxes({ status: 'Active', page_size: 100 });
+  const activeTaxes = taxesData?.items || [];
+  const gstRates = [...activeTaxes];
+  
+  if (product && product.gst_rate !== undefined) {
+    const hasCurrentRate = activeTaxes.some(t => Number(t.tax_percentage) === Number(product.gst_rate));
+    if (!hasCurrentRate) {
+      gstRates.push({
+        id: 'legacy',
+        tax_name: `GST ${product.gst_rate}% (Legacy)`,
+        tax_percentage: product.gst_rate,
+        tax_type: 'GST',
+        status: 'Inactive',
+        is_default: false,
+        display_order: 999
+      } as any);
+    }
+  }
 
   const defaultValues: Partial<ProductFormValues> = product
     ? {
@@ -449,11 +470,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     error={!!errors.gst_rate}
                     helperText={errors.gst_rate?.message}
                   >
-                    <MenuItem value={0}>0% (Exempt)</MenuItem>
-                    <MenuItem value={5}>5%</MenuItem>
-                    <MenuItem value={12}>12%</MenuItem>
-                    <MenuItem value={18}>18%</MenuItem>
-                    <MenuItem value={28}>28%</MenuItem>
+                    {gstRates.map((t) => (
+                      <MenuItem key={t.id} value={Number(t.tax_percentage)}>
+                        {t.tax_name} ({Number(t.tax_percentage)}%)
+                      </MenuItem>
+                    ))}
                   </InputField>
                 )}
               />

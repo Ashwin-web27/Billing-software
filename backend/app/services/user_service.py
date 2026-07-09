@@ -48,7 +48,7 @@ class UserService(BaseService[User, UserRepository]):
             status=obj_in.status,
         )
 
-        logger.info("user_created", email=user.email, role=user.role.value)
+        logger.info("user_created", email=user.email, role=getattr(user.role, "value", user.role))
         return await self.repository.create(db, obj_in=user)
 
     async def update_user(
@@ -73,11 +73,11 @@ class UserService(BaseService[User, UserRepository]):
 
         # Prevent removing last active admin status/role changes
         if "status" in update_data or "role" in update_data:
-            if db_obj.role == UserRole.ADMIN:
+            if db_obj.role.upper() == "ADMIN":
                 # If trying to deactivate or demote this admin
                 new_status = update_data.get("status", db_obj.status)
                 new_role = update_data.get("role", db_obj.role)
-                if new_status == UserStatus.INACTIVE or new_role != UserRole.ADMIN:
+                if new_status == UserStatus.INACTIVE or new_role.upper() != "ADMIN":
                     admin_count = await self.repository.count_admins(db, db_obj.company_id)
                     if admin_count <= 1:
                         raise ValidationException(
@@ -102,7 +102,7 @@ class UserService(BaseService[User, UserRepository]):
             raise NotFoundException("User not found.")
 
         # Prevent deleting the last active admin
-        if user.role == UserRole.ADMIN:
+        if user.role.upper() == "ADMIN":
             admin_count = await self.repository.count_admins(db, user.company_id)
             if admin_count <= 1:
                 raise ValidationException(

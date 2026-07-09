@@ -27,12 +27,22 @@ class PurchaseOrderRepository(BaseRepository[PurchaseOrder]):
         )
         return result.scalars().first()
 
-    async def generate_po_number(self, db: AsyncSession, po_date: date) -> str:
+    async def generate_po_number(
+        self, db: AsyncSession, po_date: date, company_id: Optional[uuid.UUID] = None
+    ) -> str:
         """
-        Generate chronological PO number: PO-YYYYMMDD-XXXX.
+        Generate chronological PO number using company settings: [Prefix]-YYYYMMDD-XXXX.
         """
+        po_prefix = "PO-"
+        if company_id:
+            from app.models.company import Company
+            company_res = await db.execute(select(Company).filter(Company.id == company_id))
+            company = company_res.scalars().first()
+            if company and company.purchase_order_prefix:
+                po_prefix = company.purchase_order_prefix
+
         date_str = po_date.strftime("%Y%m%d")
-        prefix = f"PO-{date_str}-"
+        prefix = f"{po_prefix}{date_str}-"
 
         # Find the highest sequence number for the given date
         result = await db.execute(

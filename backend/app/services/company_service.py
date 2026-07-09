@@ -46,21 +46,24 @@ class CompanyService(BaseService[Company, CompanyRepository]):
         if await self.repository.get_by_email(db, obj_in.email):
             raise ConflictException("Email is already registered.")
 
-        # Create model instance
-        company = Company(
-            company_name=obj_in.company_name,
-            gstin=obj_in.gstin.upper(),
-            pan=obj_in.pan.upper(),
-            address=obj_in.address,
-            city=obj_in.city,
-            state=obj_in.state,
-            pincode=obj_in.pincode,
-            phone=obj_in.phone,
-            email=obj_in.email.lower(),
-        )
+        # Create model instance using all schema fields
+        create_data = obj_in.model_dump()
+        create_data["gstin"] = create_data["gstin"].upper()
+        create_data["pan"] = create_data["pan"].upper()
+        create_data["email"] = create_data["email"].lower()
+
+        company = Company(**create_data)
 
         logger.info("company_created", name=company.company_name, gstin=company.gstin)
-        return await self.repository.create(db, obj_in=company)
+        created_company = await self.repository.create(db, obj_in=company)
+
+        # Seed default tax configurations
+        from app.repositories.tax_configuration_repository import TaxConfigurationRepository
+        from app.services.tax_configuration_service import TaxConfigurationService
+        tax_service = TaxConfigurationService(TaxConfigurationRepository())
+        await tax_service.seed_default_taxes(db, company_id=created_company.id)
+
+        return created_company
 
     async def update_company(
         self, db: AsyncSession, *, db_obj: Company, obj_in: CompanyUpdate

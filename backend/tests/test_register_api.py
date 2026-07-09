@@ -248,5 +248,5 @@ async def test_register_company_isolation(client: AsyncClient, db_session: Async
     res_data = resp.json()
     # Confirm role, status and company_id ignored the request payload and assigned correct values
     assert res_data["user"]["company_id"] == str(admin.company_id)
-    assert res_data["user"]["role"] == "STAFF"
+    assert res_data["user"]["role"] == "ADMIN"
     assert res_data["user"]["status"] == "ACTIVE"

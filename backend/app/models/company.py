@@ -42,6 +42,7 @@ from app.db.base import (
 
 if TYPE_CHECKING:
     from app.models.inventory import PurchaseOrder, Product
+    from app.models.tax_configuration import TaxConfiguration
     from app.models.invoicing import (
         Customer,
         EWayBill,
@@ -68,6 +69,8 @@ class Company(Base):
         CheckConstraint("LENGTH(gstin) = 15", name="chk_company_gstin"),
         CheckConstraint("LENGTH(pan) = 10", name="chk_company_pan"),
         CheckConstraint(r"pincode ~ '^\d{6}$'", name="chk_company_pincode"),
+        CheckConstraint("bank_ifsc_code IS NULL OR bank_ifsc_code ~* '^[A-Z]{4}0[A-Z0-9]{6}$'", name="chk_company_ifsc"),
+        CheckConstraint(r"alternate_phone IS NULL OR alternate_phone ~ '^\d{10,15}$'", name="chk_company_alternate_phone"),
         Index("idx_company_state", "state"),
     )
 
@@ -101,9 +104,92 @@ class Company(Base):
     logo_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     website: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
+    # Section 1: Company Information
+    legal_business_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    business_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    alternate_phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
+    company_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    business_registration_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    msme_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    # Section 2: Address (Address Line 1 is stored in 'address', other fields here)
+    address_line2: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    district: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    country: Mapped[str] = mapped_column(String(100), nullable=False, server_default="India", default="India")
+
+    # Section 3: Bank Details
+    bank_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    bank_account_holder: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    bank_account_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    bank_ifsc_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    bank_branch_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    bank_upi_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    bank_qr_code_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Section 4: Invoice Settings
+    invoice_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="INV-", default="INV-")
+    quotation_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="QTN-", default="QTN-")
+    purchase_order_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="PO-", default="PO-")
+    customer_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="CUST-", default="CUST-")
+    vendor_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="VEND-", default="VEND-")
+    product_prefix: Mapped[str] = mapped_column(String(50), nullable=False, server_default="PROD-", default="PROD-")
+    auto_increment_number: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1", default=1)
+    invoice_footer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    terms_conditions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    default_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    signature_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    company_seal_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Section 5: GST Settings
+    gst_registered: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true", default=True)
+    composition_scheme: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    gst_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    default_gst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, server_default="18.00", default=Decimal("18.00"))
+    enable_reverse_charge: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    enable_eway_bill: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    enable_einvoice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+
+    # Section 6: Branding
+    dark_logo_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    light_logo_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    favicon_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    primary_color: Mapped[str] = mapped_column(String(7), nullable=False, server_default="#2563EB", default="#2563EB")
+    secondary_color: Mapped[str] = mapped_column(String(7), nullable=False, server_default="#10B981", default="#10B981")
+
+    # Section 7: Business Preferences
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, server_default="INR", default="INR")
+    timezone: Mapped[str] = mapped_column(String(100), nullable=False, server_default="Asia/Kolkata", default="Asia/Kolkata")
+    language: Mapped[str] = mapped_column(String(50), nullable=False, server_default="en", default="en")
+    financial_year: Mapped[str] = mapped_column(String(50), nullable=False, server_default="2026-2027", default="2026-2027")
+    date_format: Mapped[str] = mapped_column(String(50), nullable=False, server_default="YYYY-MM-DD", default="YYYY-MM-DD")
+    number_format: Mapped[str] = mapped_column(String(50), nullable=False, server_default="en-IN", default="en-IN")
+
+    # Section 8: Subscription details (other fields exist already)
+    license_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    # Section 9: Security Settings
+    allow_staff_registration: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true", default=True)
+    allow_staff_delete: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    allow_invoice_edit: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true", default=True)
+    allow_stock_negative: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    require_otp_login: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
+    password_expiry_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default="90", default=90)
+
+    # Section 10: Audit Settings
+    created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL", use_alter=True, name="fk_company_created_by"),
+        nullable=True,
+    )
+    updated_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", onupdate="CASCADE", ondelete="SET NULL", use_alter=True, name="fk_company_updated_by"),
+        nullable=True,
+    )
+
     # --- Relationships ---
     users: Mapped[List["User"]] = relationship(
-        "User", back_populates="company", lazy="selectin"
+        "User", back_populates="company", lazy="selectin", foreign_keys="[User.company_id]"
     )
     vendors: Mapped[List["Vendor"]] = relationship(
         "Vendor", back_populates="company", lazy="selectin"
@@ -116,6 +202,9 @@ class Company(Base):
     )
     tax_rates: Mapped[List["TaxRate"]] = relationship(
         "TaxRate", back_populates="company", lazy="selectin"
+    )
+    tax_configurations: Mapped[List["TaxConfiguration"]] = relationship(
+        "TaxConfiguration", back_populates="company", lazy="selectin"
     )
     customers: Mapped[List["Customer"]] = relationship(
         "Customer", back_populates="company", lazy="selectin"
@@ -168,8 +257,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(CITEXT, nullable=False)
     phone: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(
-        Enum(UserRole, name="user_role", create_type=False),
+    role: Mapped[str] = mapped_column(
+        String(100),
         nullable=False,
         server_default="STAFF",
     )
@@ -209,7 +298,7 @@ class User(Base):
 
     # --- Relationships ---
     company: Mapped["Company"] = relationship(
-        "Company", back_populates="users"
+        "Company", back_populates="users", foreign_keys="[User.company_id]"
     )
 
     def __repr__(self) -> str:

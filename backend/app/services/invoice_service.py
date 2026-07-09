@@ -45,6 +45,7 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
         self.company_repo = CompanyRepository()
         self.product_repo = ProductRepository()
         self.quotation_repo = QuotationRepository()
+        self.stock_repo = StockLedgerRepository()
     async def get_by_invoice_number(
         self, db: AsyncSession, invoice_number: str
     ) -> Optional[Invoice]:
@@ -194,7 +195,7 @@ class InvoiceService(BaseService[Invoice, InvoiceRepository]):
             raise NotFoundException("Customer not found.")
 
         invoice_number = await self.repository.generate_invoice_number(
-            db, obj_in.invoice_date
+            db, obj_in.invoice_date, company_id=obj_in.company_id
         )
 
         invoice = Invoice(

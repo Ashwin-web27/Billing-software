@@ -26,7 +26,8 @@ from app.db.base import (
 # Repositories
 from app.repositories.company import CompanyRepository
 from app.repositories.vendor_repository import VendorRepository
-from app.repositories.inventory import ProductRepository, PurchaseOrderRepository
+from app.repositories.product_repository import ProductRepository
+from app.repositories.inventory import PurchaseOrderRepository
 from app.repositories.invoicing import CustomerRepository, InvoiceRepository
 
 # Services

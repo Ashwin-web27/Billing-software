@@ -50,11 +50,18 @@ class CustomerService(BaseService[Customer, CustomerRepository]):
 
     async def _generate_customer_code(self, db: AsyncSession, company_id: uuid.UUID) -> str:
         """Generate a sequential customer code for the company (e.g. CUST-00001)."""
+        customer_prefix = "CUST-"
+        from app.models.company import Company
+        company_res = await db.execute(select(Company).filter(Company.id == company_id))
+        company = company_res.scalars().first()
+        if company and company.customer_prefix:
+            customer_prefix = company.customer_prefix
+
         # Count all customer records for this company to determine sequence number
         query = select(func.count(Customer.id)).filter(Customer.company_id == company_id)
         result = await db.execute(query)
         count = result.scalar() or 0
-        return f"CUST-{(count + 1):05d}"
+        return f"{customer_prefix}{(count + 1):05d}"
 
     async def create_customer(
         self, db: AsyncSession, *, obj_in: CustomerCreate, created_by: Optional[uuid.UUID] = None

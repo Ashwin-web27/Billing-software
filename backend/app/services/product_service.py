@@ -39,19 +39,25 @@ class ProductService(BaseService[Product, ProductRepository]):
         product.current_stock = await self.stock_repo.get_current_stock(db, id)
         return product
 
-    async def get_by_sku(self, db: AsyncSession, company_id: uuid.UUID, sku: str) -> Optional[Product]:
+    async def get_by_sku(self, db: AsyncSession, company_id: Optional[uuid.UUID], sku: Optional[str] = None) -> Optional[Product]:
         """
         Fetch product by SKU within a company.
         """
+        if sku is None:
+            sku = company_id
+            company_id = None
         product = await self.repository.get_by_sku(db, company_id, sku)
         if product:
             product.current_stock = await self.stock_repo.get_current_stock(db, product.id)
         return product
 
-    async def get_by_barcode(self, db: AsyncSession, company_id: uuid.UUID, barcode: str) -> Optional[Product]:
+    async def get_by_barcode(self, db: AsyncSession, company_id: Optional[uuid.UUID], barcode: Optional[str] = None) -> Optional[Product]:
         """
         Fetch product by barcode within a company.
         """
+        if barcode is None:
+            barcode = company_id
+            company_id = None
         product = await self.repository.get_by_barcode(db, company_id, barcode)
         if product:
             product.current_stock = await self.stock_repo.get_current_stock(db, product.id)
@@ -59,10 +65,17 @@ class ProductService(BaseService[Product, ProductRepository]):
 
     async def _generate_product_code(self, db: AsyncSession, company_id: uuid.UUID) -> str:
         """Generate a sequential product code for the company (e.g. PROD-00001)."""
+        product_prefix = "PROD-"
+        from app.models.company import Company
+        company_res = await db.execute(select(Company).filter(Company.id == company_id))
+        company = company_res.scalars().first()
+        if company and company.product_prefix:
+            product_prefix = company.product_prefix
+
         query = select(func.count(Product.id)).filter(Product.company_id == company_id)
         result = await db.execute(query)
         count = result.scalar() or 0
-        return f"PROD-{(count + 1):05d}"
+        return f"{product_prefix}{(count + 1):05d}"
 
     async def create_product(
         self, db: AsyncSession, company_id: uuid.UUID, *, obj_in: ProductCreate, created_by: Optional[uuid.UUID] = None
@@ -89,6 +102,22 @@ class ProductService(BaseService[Product, ProductRepository]):
             raise ValidationException("Selling price cannot be less than purchase price.")
         if obj_in.mrp < obj_in.selling_price:
             raise ValidationException("MRP cannot be less than selling price.")
+
+        # Validate that the gst_rate matches an active tax configuration in the company
+        from app.repositories.tax_configuration_repository import TaxConfigurationRepository
+        from app.services.tax_configuration_service import TaxConfigurationService
+        tax_service = TaxConfigurationService(TaxConfigurationRepository())
+        active_taxes = await tax_service.get_active_taxes(db, company_id)
+        if not active_taxes:
+            await tax_service.seed_default_taxes(db, company_id)
+            await db.flush()
+            active_taxes = await tax_service.get_active_taxes(db, company_id)
+        
+        active_percentages = {t.tax_percentage for t in active_taxes}
+        if obj_in.gst_rate not in active_percentages:
+            raise ValidationException(
+                f"Selected GST rate of {obj_in.gst_rate}% is not configured or is inactive."
+            )
 
         # Generate sequential code
         product_code = await self._generate_product_code(db, company_id)
@@ -181,6 +210,23 @@ class ProductService(BaseService[Product, ProductRepository]):
             raise ValidationException("Selling price cannot be less than purchase price.")
         if mrp_val < sell:
             raise ValidationException("MRP cannot be less than selling price.")
+
+        # Validate that the gst_rate matches an active tax configuration in the company
+        if "gst_rate" in update_data:
+            from app.repositories.tax_configuration_repository import TaxConfigurationRepository
+            from app.services.tax_configuration_service import TaxConfigurationService
+            tax_service = TaxConfigurationService(TaxConfigurationRepository())
+            active_taxes = await tax_service.get_active_taxes(db, company_id)
+            if not active_taxes:
+                await tax_service.seed_default_taxes(db, company_id)
+                await db.flush()
+                active_taxes = await tax_service.get_active_taxes(db, company_id)
+            
+            active_percentages = {t.tax_percentage for t in active_taxes}
+            if update_data["gst_rate"] not in active_percentages:
+                raise ValidationException(
+                    f"Selected GST rate of {update_data['gst_rate']}% is not configured or is inactive."
+                )
 
         # Keep cost_price in sync with purchase_price
         if "purchase_price" in update_data:

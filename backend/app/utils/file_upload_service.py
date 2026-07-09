@@ -24,6 +24,12 @@ logger = get_logger(__name__)
 CATEGORY_CONTENT_TYPES = {
     "expense_receipts": {"image/jpeg", "image/png", "image/webp", "application/pdf"},
     "company_logo": {"image/jpeg", "image/png", "image/webp", "image/gif"},
+    "dark_logo": {"image/jpeg", "image/png", "image/webp", "image/gif"},
+    "light_logo": {"image/jpeg", "image/png", "image/webp", "image/gif"},
+    "favicon": {"image/jpeg", "image/png", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon"},
+    "signature": {"image/jpeg", "image/png", "image/webp"},
+    "company_seal": {"image/jpeg", "image/png", "image/webp"},
+    "qr_code": {"image/jpeg", "image/png", "image/webp"},
     "invoice_attachments": {"application/pdf", "image/jpeg", "image/png"},
     "product_images": {"image/jpeg", "image/png", "image/webp", "image/gif"},
 }

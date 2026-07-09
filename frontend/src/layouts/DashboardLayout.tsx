@@ -34,6 +34,7 @@ import {
   Moon,
   Sun,
   KeyRound,
+  Percent,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useAppTheme } from '../hooks/useAppTheme';
@@ -88,6 +89,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
     { text: 'Vendors', icon: <VendorsIcon size={20} />, path: '/vendors', adminOnly: false },
     { text: 'Reports', icon: <ReportsIcon size={20} />, path: '/reports', adminOnly: false },
     { text: 'Company Settings', icon: <CompanyIcon size={20} />, path: '/company', adminOnly: true },
+    { text: 'Tax Configuration', icon: <Percent size={20} />, path: '/taxes', adminOnly: false },
     { text: 'User Management', icon: <UserManagementIcon size={20} />, path: '/users', adminOnly: true },
     { text: 'Register Staff', icon: <AddStaffIcon size={20} />, path: '/users/register', adminOnly: true },
   ];

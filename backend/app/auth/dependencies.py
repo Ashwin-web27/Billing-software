@@ -47,10 +47,20 @@ class RequireRole:
         self.allowed_roles = allowed_roles
 
     def __call__(self, current_user: User = Depends(get_current_user)) -> User:
-        if current_user.role not in self.allowed_roles:
-            raise ForbiddenException(
-                f"Role '{current_user.role.value}' is not authorized to access this resource."
-            )
+        allowed_str_roles = {getattr(r, "value", r).upper() for r in self.allowed_roles}
+        user_role_str = current_user.role.upper() if current_user.role else ""
+
+        # RequireStaff allows any active user since any registered user is staff of the company.
+        is_require_staff = "STAFF" in allowed_str_roles and len(allowed_str_roles) >= 4
+
+        if is_require_staff:
+            if not user_role_str:
+                raise ForbiddenException("User role is not specified.")
+        else:
+            if user_role_str not in allowed_str_roles:
+                raise ForbiddenException(
+                    f"Role '{current_user.role}' is not authorized to access this resource."
+                )
         return current_user
 
 

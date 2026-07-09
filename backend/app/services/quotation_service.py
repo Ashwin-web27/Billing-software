@@ -119,7 +119,7 @@ class QuotationService(BaseService[Quotation, QuotationRepository]):
             raise NotFoundException("Customer not found.")
 
         quote_number = await self.repository.generate_quote_number(
-            db, obj_in.quote_date
+            db, obj_in.quote_date, company_id=obj_in.company_id
         )
 
         quotation = Quotation(

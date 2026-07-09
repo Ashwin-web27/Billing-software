@@ -13,6 +13,7 @@ from app.services.vendor_service import VendorService
 from app.services.expense_service import ExpenseService
 from app.services.dashboard_service import DashboardService
 from app.services.report_service import ReportService
+from app.services.tax_configuration_service import TaxConfigurationService
 
 __all__ = [
     "BaseService",
@@ -30,5 +31,6 @@ __all__ = [
     "ExpenseService",
     "DashboardService",
     "ReportService",
+    "TaxConfigurationService",
 ]
 

@@ -50,10 +50,17 @@ class VendorService(BaseService[Vendor, VendorRepository]):
 
     async def _generate_vendor_code(self, db: AsyncSession, company_id: uuid.UUID) -> str:
         """Generate a sequential vendor code for the company (e.g. VEND-00001)."""
+        vendor_prefix = "VEND-"
+        from app.models.company import Company
+        company_res = await db.execute(select(Company).filter(Company.id == company_id))
+        company = company_res.scalars().first()
+        if company and company.vendor_prefix:
+            vendor_prefix = company.vendor_prefix
+
         query = select(func.count(Vendor.id)).filter(Vendor.company_id == company_id)
         result = await db.execute(query)
         count = result.scalar() or 0
-        return f"VEND-{(count + 1):05d}"
+        return f"{vendor_prefix}{(count + 1):05d}"
 
     async def create_vendor(
         self, db: AsyncSession, *, obj_in: VendorCreate, created_by: Optional[uuid.UUID] = None

@@ -9,6 +9,9 @@ from app.auth.password import validate_password_strength
 from app.schemas.user import UserResponse
 
 
+from app.db.base import UserRole
+
+
 class RegisterRequest(BaseModel):
     """
     Schema for staff registration request.
@@ -17,6 +20,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr = Field(..., description="Unique email address of the staff member")
     phone: str = Field(..., description="Unique phone number of the staff member (10-15 digits)")
     password: str = Field(..., min_length=8, description="Login password (minimum 8 characters)")
+    role: str = Field("STAFF", min_length=1, max_length=100, description="Role of the registered user")
 
     @field_validator("phone")
     @classmethod
