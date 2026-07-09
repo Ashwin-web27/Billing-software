@@ -144,6 +144,35 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 
   const productType = watch('product_type');
 
+  // Map each form field to the tab it belongs to
+  const fieldTabMap: Record<string, number> = {
+    product_name: 0,
+    product_type: 0,
+    sku: 0,
+    barcode: 0,
+    qr_code: 0,
+    brand: 0,
+    category: 0,
+    sub_category: 0,
+    preferred_vendor_id: 0,
+    status: 0,
+    description: 0,
+    purchase_price: 1,
+    selling_price: 1,
+    mrp: 1,
+    discount_percentage: 1,
+    hsn_sac_code: 1,
+    gst_rate: 1,
+    unit_of_measure: 2,
+    opening_stock: 2,
+    reorder_level: 2,
+    minimum_stock: 2,
+    maximum_stock: 2,
+    warehouse_name: 2,
+    rack_number: 2,
+    shelf_number: 2,
+  };
+
   const onSubmit = async (data: ProductFormValues) => {
     // If it's a service, strip stock and warehouse fields
     if (data.product_type === 'Service') {
@@ -158,22 +187,88 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     await onSave(data);
   };
 
+  // When validation fails, auto-switch to the first tab that has errors
+  const onFormError = (fieldErrors: Record<string, any>) => {
+    const errorFields = Object.keys(fieldErrors);
+    if (errorFields.length === 0) return;
+
+    let firstErrorTab = tabIndex; // default to current
+    let found = false;
+    for (const field of errorFields) {
+      const tab = fieldTabMap[field];
+      if (tab !== undefined && !found) {
+        firstErrorTab = tab;
+        found = true;
+      }
+    }
+    if (found && firstErrorTab !== tabIndex) {
+      setTabIndex(firstErrorTab);
+    }
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <form onSubmit={handleSubmit(onSubmit, onFormError)}>
       <Box sx={{ width: '100%' }}>
-        <Tabs
-          value={tabIndex}
-          onChange={(_, index) => setTabIndex(index)}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
-        >
-          <Tab label="Basic Information" id="product-form-tab-0" />
-          <Tab label="Pricing & Taxes" id="product-form-tab-1" />
-          {productType === 'Product' && (
-            <Tab label="Stock & Warehouse" id="product-form-tab-2" />
-          )}
-        </Tabs>
+        {/* Compute which tabs have errors */}
+        {(() => {
+          const errorFields = Object.keys(errors);
+          const tabHasError = [false, false, false];
+          for (const field of errorFields) {
+            const tab = fieldTabMap[field];
+            if (tab !== undefined) tabHasError[tab] = true;
+          }
+
+          const errorDot = (
+            <Box
+              component="span"
+              sx={{
+                display: 'inline-block',
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                bgcolor: 'error.main',
+                ml: 1,
+              }}
+            />
+          );
+
+          return (
+            <Tabs
+              value={tabIndex}
+              onChange={(_, index) => setTabIndex(index)}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ borderBottom: 1, borderColor: 'divider' }}
+            >
+              <Tab
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    Basic Information{tabHasError[0] && errorDot}
+                  </Box>
+                }
+                id="product-form-tab-0"
+              />
+              <Tab
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    Pricing & Taxes{tabHasError[1] && errorDot}
+                  </Box>
+                }
+                id="product-form-tab-1"
+              />
+              {productType === 'Product' && (
+                <Tab
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                      Stock & Warehouse{tabHasError[2] && errorDot}
+                    </Box>
+                  }
+                  id="product-form-tab-2"
+                />
+              )}
+            </Tabs>
+          );
+        })()}
 
         {/* Basic Information Tab */}
         <TabPanel value={tabIndex} index={0}>

@@ -32,7 +32,7 @@ class PaginationParams:
         self,
         page: int = Query(1, ge=1, description="Page number (1-indexed)"),
         page_size: int = Query(
-            20, ge=1, le=100, description="Items per page (max 100)"
+            20, ge=1, le=1000, description="Items per page (max 1000)"
         ),
         search: Optional[str] = Query(
             None, max_length=255, description="Search term"
