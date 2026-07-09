@@ -45,6 +45,7 @@ class UserService(BaseService[User, UserRepository]):
             phone=obj_in.phone,
             password_hash=hashed_password,
             role=obj_in.role,
+            visible_pages=obj_in.visible_pages,
             status=obj_in.status,
         )
 

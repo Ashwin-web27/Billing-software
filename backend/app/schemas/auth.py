@@ -1,9 +1,9 @@
 import uuid
-from typing import Optional
+from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.db.base import UserRole, UserStatus
+from app.db.base import UserStatus
 
 
 class LoginRequest(BaseModel):
@@ -27,7 +27,8 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     phone: Optional[str] = None
-    role: UserRole
+    role: str
+    visible_pages: List[str] = Field(default_factory=list)
     status: UserStatus
 
 

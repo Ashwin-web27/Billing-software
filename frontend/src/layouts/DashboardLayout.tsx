@@ -22,22 +22,17 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  LayoutDashboard,
   Package as ProductIcon,
-  Users as CustomersIcon,
-  Truck as VendorsIcon,
-  Building as CompanyIcon,
-  FileBarChart2 as ReportsIcon,
   Users2 as UserManagementIcon,
   UserPlus as AddStaffIcon,
   LogOut,
   Moon,
   Sun,
   KeyRound,
-  Percent,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { hasVisiblePageAccess, visiblePages } from '../constants/visiblePages';
 
 const DRAWER_WIDTH = 260;
 
@@ -77,19 +72,18 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Check if role has access to specific route
-  const hasAccess = (itemRoleRestricted: boolean) => {
-    if (!itemRoleRestricted) return true;
-    return role === 'ADMIN'; // Restrict users / company settings to ADMIN only
+  const hasAccess = (itemRoleRestricted: boolean, path: string) => {
+    if (itemRoleRestricted) return role === 'ADMIN';
+    return hasVisiblePageAccess(user, path);
   };
 
   const menuItems = [
-    { text: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/dashboard', adminOnly: false },
-    { text: 'Products', icon: <ProductIcon size={20} />, path: '/products', adminOnly: false },
-    { text: 'Customers', icon: <CustomersIcon size={20} />, path: '/customers', adminOnly: false },
-    { text: 'Vendors', icon: <VendorsIcon size={20} />, path: '/vendors', adminOnly: false },
-    { text: 'Reports', icon: <ReportsIcon size={20} />, path: '/reports', adminOnly: false },
-    { text: 'Company Settings', icon: <CompanyIcon size={20} />, path: '/company', adminOnly: true },
-    { text: 'Tax Configuration', icon: <Percent size={20} />, path: '/taxes', adminOnly: false },
+    ...visiblePages.map((page) => ({
+      text: page.label,
+      icon: React.createElement(page.icon, { size: 20 }),
+      path: page.path,
+      adminOnly: false,
+    })),
     { text: 'User Management', icon: <UserManagementIcon size={20} />, path: '/users', adminOnly: true },
     { text: 'Register Staff', icon: <AddStaffIcon size={20} />, path: '/users/register', adminOnly: true },
   ];
@@ -134,7 +128,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       {/* Navigation list */}
       <List sx={{ px: 2, py: 3, flexGrow: 1 }}>
         {menuItems
-          .filter((item) => hasAccess(item.adminOnly))
+          .filter((item) => hasAccess(item.adminOnly, item.path))
           .map((item) => {
             const isActive = location.pathname === item.path;
             return (

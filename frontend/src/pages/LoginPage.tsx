@@ -20,6 +20,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useSnackbar } from '../components/Feedback';
 import { apiClient } from '../api/client';
 import type { TokenResponse } from '../types/auth';
+import { getDefaultVisiblePage } from '../constants/visiblePages';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -67,7 +68,7 @@ export const LoginPage: React.FC = () => {
       await login(response.data, values.rememberMe);
 
       showSuccess(`Welcome back, ${response.data.user.full_name}!`);
-      navigate('/dashboard');
+      navigate(getDefaultVisiblePage(response.data.user));
     } catch (err: any) {
       const errorMsg = err.response?.data?.detail || 'Invalid email address or password.';
       showError(typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg));

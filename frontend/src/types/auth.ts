@@ -8,6 +8,7 @@ export interface User {
   email: string;
   phone: string | null;
   role: UserRole;
+  visible_pages?: string[];
   status: UserStatus;
 }
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -11,6 +11,10 @@ import {
   CardContent,
   Avatar,
   Divider,
+  Checkbox,
+  FormControlLabel,
+  FormGroup,
+  FormHelperText,
 } from '@mui/material';
 import { UserPlus, ArrowLeft } from 'lucide-react';
 import { InputField, PasswordField } from '../components/Input';
@@ -21,6 +25,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { checkPasswordStrength } from '../utils/password';
 import type { RegisterResponse } from '../types/auth';
+import { visiblePages, visiblePagePaths } from '../constants/visiblePages';
 
 
 const PHONE_REGEX = /^\d{10,15}$/;
@@ -30,7 +35,8 @@ const registerStaffSchema = z
     full_name: z.string().min(1, 'Full Name is required').max(255),
     email: z.string().email('Invalid email address'),
     phone: z.string().regex(PHONE_REGEX, 'Phone must be 10-15 digits'),
-    role: z.string().min(1, 'Role is required').max(100).default('STAFF'),
+    role: z.string().min(1, 'Role is required').max(100),
+    visible_pages: z.array(z.string()).min(1, 'Select at least one visible page'),
     password: z.string().min(8, 'Password must be at least 8 characters long'),
     confirm_password: z.string(),
   })
@@ -53,6 +59,7 @@ export const RegisterStaffPage: React.FC = () => {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     formState: { errors },
@@ -63,7 +70,8 @@ export const RegisterStaffPage: React.FC = () => {
       full_name: '',
       email: '',
       phone: '',
-      role: 'STAFF',
+      role: '',
+      visible_pages: [...visiblePagePaths],
       password: '',
       confirm_password: '',
     },
@@ -80,6 +88,7 @@ export const RegisterStaffPage: React.FC = () => {
         email: values.email.trim(),
         phone: values.phone.trim(),
         role: values.role,
+        visible_pages: values.visible_pages,
         password: values.password,
       };
 
@@ -157,8 +166,8 @@ export const RegisterStaffPage: React.FC = () => {
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <InputField
-                  label="Role"
-                  placeholder="e.g. STAFF, MANAGER, Sales, HR"
+                  label="Custom Role"
+                  placeholder="e.g. Sales, Billing, Store Keeper"
                   error={!!errors.role}
                   helperText={errors.role?.message}
                   {...register('role')}
@@ -187,6 +196,71 @@ export const RegisterStaffPage: React.FC = () => {
                   {...register('phone')}
                   disabled={loading}
                 />
+              </Grid>
+
+              <Grid size={12}>
+                <Box
+                  sx={{
+                    mt: 1,
+                    p: 2.5,
+                    borderRadius: '16px',
+                    border: '1px solid',
+                    borderColor: errors.visible_pages ? 'error.main' : 'divider',
+                    backgroundColor: 'background.default',
+                  }}
+                >
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>
+                    Visible Pages
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                    Select the pages this staff member can open from the dashboard.
+                  </Typography>
+
+                  <Controller
+                    name="visible_pages"
+                    control={control}
+                    render={({ field }) => (
+                      <FormGroup
+                        sx={{
+                          display: 'grid',
+                          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                          gap: 0.5,
+                        }}
+                      >
+                        {visiblePages.map((page) => {
+                          const checked = field.value.includes(page.path);
+                          return (
+                            <FormControlLabel
+                              key={page.path}
+                              control={
+                                <Checkbox
+                                  checked={checked}
+                                  onChange={(event) => {
+                                    const nextValue = event.target.checked
+                                      ? [...field.value, page.path]
+                                      : field.value.filter((path) => path !== page.path);
+                                    field.onChange(nextValue);
+                                  }}
+                                  disabled={loading}
+                                />
+                              }
+                              label={page.label}
+                              sx={{
+                                m: 0,
+                                px: 1,
+                                borderRadius: '10px',
+                                '&:hover': { backgroundColor: 'action.hover' },
+                              }}
+                            />
+                          );
+                        })}
+                      </FormGroup>
+                    )}
+                  />
+                  {errors.visible_pages?.message && (
+                    <FormHelperText error>{errors.visible_pages.message}</FormHelperText>
+                  )}
+                </Box>
               </Grid>
 
               <Grid size={12}>

@@ -18,8 +18,8 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import RequireRole, RequireStaff
-from app.db.base import InvoiceStatus, PaymentMethod, UserRole
+from app.auth.dependencies import RequireStaff
+from app.db.base import InvoiceStatus, PaymentMethod
 from app.dependencies.db import get_db
 from app.models.company import User
 from app.schemas.report import (
@@ -38,10 +38,9 @@ from app.services.report_service import ReportService
 
 router = APIRouter()
 
-# Pre-configured RBAC for financial reports (Admin, Manager, Accountant)
-RequireFinancial = RequireRole(
-    [UserRole.ADMIN, UserRole.MANAGER, UserRole.ACCOUNTANT]
-)
+# Page visibility is managed on the frontend per staff account. API access here
+# accepts any active staff user and remains company-scoped in the service layer.
+RequireFinancial = RequireStaff
 
 
 # -----------------------------------------------------------------------
