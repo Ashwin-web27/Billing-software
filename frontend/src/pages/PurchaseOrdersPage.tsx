@@ -119,8 +119,8 @@ export const PurchaseOrdersPage: React.FC = () => {
 
   // Aggregate Metrics
   const summaryStats = useMemo(() => {
-    const totalVal = purchaseOrders.reduce((sum, po) => sum + po.total_amount, 0);
-    const receivedVal = purchaseOrders.filter(po => po.status === 'RECEIVED').reduce((sum, po) => sum + po.total_amount, 0);
+    const totalVal = purchaseOrders.reduce((sum, po) => sum + Number(po.total_amount), 0);
+    const receivedVal = purchaseOrders.filter(po => po.status === 'RECEIVED').reduce((sum, po) => sum + Number(po.total_amount), 0);
     return {
       totalCount: total,
       totalValue: totalVal,

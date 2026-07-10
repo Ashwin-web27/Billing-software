@@ -617,7 +617,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       {...field}
                       type="number"
                       label="Opening Stock"
-                      disabled={!!product} // Read-only on updates
                       error={!!errors.opening_stock}
                       helperText={errors.opening_stock?.message}
                     />

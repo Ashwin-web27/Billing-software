@@ -31,7 +31,7 @@ const setupSchema = z
     pincode: z.string().regex(PINCODE_REGEX, 'Pincode must be exactly 6 digits'),
     phone: z.string().regex(PHONE_REGEX, 'Company Phone must be 10-15 digits'),
     company_email: z.string().email('Invalid email address'),
-    
+
     admin_name: z.string().min(1, 'Administrator Name is required').max(255),
     admin_email: z.string().email('Invalid administrator email'),
     admin_phone: z.string().regex(PHONE_REGEX, 'Admin Phone must be 10-15 digits').optional().or(z.literal('')),

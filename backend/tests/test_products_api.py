@@ -198,6 +198,25 @@ async def test_products_management_flow(client: AsyncClient, db_session: AsyncSe
     assert filter_type_resp.json()["total"] == 1
     assert filter_type_resp.json()["items"][0]["id"] == serv_res["id"]
 
+    # 6.5. Update Product details
+    update_payload = {
+        "product_name": "Premium Keyboard Updated",
+        "minimum_stock": 5,
+        "maximum_stock": 60,
+        "opening_stock": 30,
+    }
+    update_resp = await client.put(f"/api/v1/products/{prod_a_res['id']}", json=update_payload, headers=headers_staff_a)
+    assert update_resp.status_code == 200
+    updated_res = update_resp.json()
+    assert updated_res["product_name"] == "Premium Keyboard Updated"
+    assert updated_res["minimum_stock"] == 5
+    assert updated_res["maximum_stock"] == 60
+    assert updated_res["opening_stock"] == 30
+    assert updated_res["current_stock"] == 30
+    assert updated_res["updated_at"] is not None
+
+
+
     # 7. Authorization checks on Deletion
     # STAFF tries to delete product (should fail with 403 Forbidden)
     delete_staff_resp = await client.delete(f"/api/v1/products/{prod_a_res['id']}", headers=headers_staff_a)

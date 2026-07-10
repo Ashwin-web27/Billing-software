@@ -104,7 +104,7 @@ export const PaymentsPage: React.FC = () => {
 
   // Aggregate Metrics
   const totalPaid = useMemo(() => {
-    return payments.reduce((sum, p) => sum + p.amount, 0);
+    return payments.reduce((sum, p) => sum + Number(p.amount), 0);
   }, [payments]);
 
   // Handlers

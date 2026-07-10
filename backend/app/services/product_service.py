@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional, Sequence, Tuple
 
@@ -232,15 +233,44 @@ class ProductService(BaseService[Product, ProductRepository]):
         if "purchase_price" in update_data:
             update_data["cost_price"] = update_data["purchase_price"]
 
+        # Force opening stock to 0 for Service type
+        prod_type = update_data.get("product_type", db_obj.product_type)
+        if prod_type == "Service":
+            update_data["opening_stock"] = 0
+
+        # Synchronize opening stock with the stock ledger
+        if "opening_stock" in update_data:
+            new_opening_stock = update_data["opening_stock"]
+            stmt = select(StockLedger).filter(
+                StockLedger.product_id == db_obj.id,
+                StockLedger.transaction_type == StockTransactionType.OPENING_STOCK
+            )
+            res = await db.execute(stmt)
+            opening_entry = res.scalars().first()
+
+            if opening_entry:
+                opening_entry.quantity_change = new_opening_stock
+                db.add(opening_entry)
+            elif new_opening_stock > 0:
+                opening_entry = StockLedger(
+                    product_id=db_obj.id,
+                    transaction_type=StockTransactionType.OPENING_STOCK,
+                    reference_type=StockReferenceType.STOCK_ADJUSTMENT,
+                    reference_id=None,
+                    quantity_change=new_opening_stock,
+                )
+                await self.stock_repo.create(db, obj_in=opening_entry)
+
         # If updating status, ensure we track user
         if updated_by:
             update_data["updated_by"] = updated_by
-            update_data["updated_at"] = func.now()
+            update_data["updated_at"] = datetime.now(timezone.utc)
 
         logger.info("product_updated", company_id=str(company_id), product_id=str(db_obj.id))
         updated_product = await self.repository.update(db, db_obj=db_obj, obj_in=update_data)
         updated_product.current_stock = await self.stock_repo.get_current_stock(db, db_obj.id)
         return updated_product
+
 
     async def delete_product(self, db: AsyncSession, company_id: uuid.UUID, *, id: uuid.UUID) -> Product:
         """

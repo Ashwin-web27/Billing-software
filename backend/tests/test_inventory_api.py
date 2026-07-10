@@ -257,3 +257,88 @@ async def test_inventory_flow(client: AsyncClient, db_session: AsyncSession):
     assert history_resp.status_code == 200
     # 2 items posted via PO received + 1 item subtracted manually = 2 movements in history
     assert history_resp.json()["total"] == 2
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_direct_draft_to_received_transition(client: AsyncClient, db_session: AsyncSession):
+    # Setup Company, Vendor, and Product
+    company = Company(
+        company_name="Transition Test SME",
+        gstin="27AAACH6666A1Z1",
+        pan="AAACH6666A",
+        address="101, Test Road",
+        city="Pune",
+        state="Maharashtra",
+        pincode="411018",
+        phone="9876543212",
+        email="transition@test.in"
+    )
+    db_session.add(company)
+    await db_session.flush()
+
+    raw_pwd = "SecurePassword123!"
+    admin = User(
+        company_id=company.id,
+        full_name="Transition Admin",
+        email="admin@transitiontest.in",
+        phone="9876543213",
+        password_hash=hash_password(raw_pwd),
+        role=UserRole.ADMIN,
+        status=UserStatus.ACTIVE
+    )
+    db_session.add(admin)
+
+    vendor = Vendor(
+        company_id=company.id,
+        vendor_name="Transition Supplier",
+        gstin="27SUPPL3333A1Z2",
+        pan="SUPPL3333A",
+        state="Maharashtra",
+        phone="9000000003"
+    )
+    db_session.add(vendor)
+    await db_session.flush()
+
+    product = Product(
+        company_id=company.id,
+        sku="TEST-TRANSITION-001",
+        product_name="Transition Test Product",
+        hsn_sac_code="84713010",
+        gst_rate=Decimal("18.00"),
+        cost_price=Decimal("100.00"),
+        selling_price=Decimal("150.00"),
+        reorder_level=5
+    )
+    db_session.add(product)
+    await db_session.flush()
+
+    # Login Admin
+    login_resp = await client.post(
+        "/api/v1/auth/login",
+        data={"username": "admin@transitiontest.in", "password": raw_pwd}
+    )
+    assert login_resp.status_code == 200
+    headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
+
+    # Create Draft PO
+    po_data = {
+        "vendor_id": str(vendor.id),
+        "po_date": "2026-07-07",
+        "status": "DRAFT",
+        "items": [
+            {"product_id": str(product.id), "quantity": 10, "unit_price": 100.00}
+        ]
+    }
+    po_resp = await client.post("/api/v1/purchase-orders/", json=po_data, headers=headers)
+    assert po_resp.status_code == 201
+    po_id = po_resp.json()["id"]
+
+    # Transition directly from DRAFT to RECEIVED
+    rcvd_resp = await client.put(f"/api/v1/purchase-orders/{po_id}", json={"status": "RECEIVED"}, headers=headers)
+    assert rcvd_resp.status_code == 200
+    assert rcvd_resp.json()["status"] == "RECEIVED"
+
+    # Verify stock level was updated to 10
+    product_resp = await client.get(f"/api/v1/products/{product.id}", headers=headers)
+    assert product_resp.json()["current_stock"] == 10
+

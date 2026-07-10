@@ -4,7 +4,7 @@ Service layer for the application setup system.
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
-from passlib.hash import bcrypt
+from app.auth.password import hash_password
 
 from app.models.company import Company, User
 from app.schemas.setup import SetupRequest
@@ -64,8 +64,8 @@ class SetupService:
         db.add(company)
         await db.flush()  # Flushes to database to generate ID and run DB checks/validations
 
-        # Hash password using Passlib bcrypt
-        hashed_password = bcrypt.hash(obj_in.password)
+        # Hash password
+        hashed_password = hash_password(obj_in.password)
 
         # Create Admin User model instance
         admin_user = User(

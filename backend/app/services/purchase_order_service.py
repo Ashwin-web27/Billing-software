@@ -157,8 +157,8 @@ class PurchaseOrderService(BaseService[PurchaseOrder, PurchaseOrderRepository]):
         # Handle status transitions
         if new_status and new_status != db_obj.status:
             # Enforce status rules
-            if db_obj.status == PoStatus.DRAFT and new_status not in (PoStatus.SENT, PoStatus.CANCELLED):
-                raise ValidationException("Draft POs can only transition to Sent or Cancelled.")
+            if db_obj.status == PoStatus.DRAFT and new_status not in (PoStatus.SENT, PoStatus.RECEIVED, PoStatus.CANCELLED):
+                raise ValidationException("Draft POs can only transition to Sent, Received or Cancelled.")
             
             # Change status
             db_obj.status = new_status

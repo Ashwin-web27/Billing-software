@@ -96,7 +96,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Handle Login
   const login = useCallback(async (data: TokenResponse, rememberMe: boolean) => {
     const storage = rememberMe ? localStorage : sessionStorage;
-    
+
     storage.setItem('auth_access_token', data.access_token);
     if (data.refresh_token) {
       storage.setItem('auth_refresh_token', data.refresh_token);
@@ -120,7 +120,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Handle Logout
   const logout = useCallback(async () => {
     const refreshToken = localStorage.getItem('auth_refresh_token') || sessionStorage.getItem('auth_refresh_token');
-    
+
     // Attempt graceful backend session revocation, but proceed anyway
     if (refreshToken) {
       try {

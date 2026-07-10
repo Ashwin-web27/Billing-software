@@ -395,7 +395,7 @@ export const ReportsPage: React.FC = () => {
                     <PremiumCard sx={{ p: 3, textAlign: 'center' }}>
                       <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>Asset Valuation</Typography>
                       <Typography variant="h4" sx={{ fontWeight: 800, mt: 1, color: 'success.main' }}>
-                        {formatCurrency(inventory.inventory_value.reduce((sum, item) => sum + item.total_value, 0))}
+                        {formatCurrency(inventory.inventory_value.reduce((sum, item) => sum + Number(item.total_value), 0))}
                       </Typography>
                     </PremiumCard>
                   </Grid>

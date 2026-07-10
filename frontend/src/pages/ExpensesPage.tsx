@@ -136,8 +136,8 @@ export const ExpensesPage: React.FC = () => {
 
   // Aggregate Metrics
   const summaryStats = useMemo(() => {
-    const totalVal = expenses.reduce((sum, e) => sum + e.amount, 0);
-    const taxVal = expenses.reduce((sum, e) => sum + e.gst_amount, 0);
+    const totalVal = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+    const taxVal = expenses.reduce((sum, e) => sum + Number(e.gst_amount), 0);
     return {
       totalCount: total,
       totalValue: totalVal,

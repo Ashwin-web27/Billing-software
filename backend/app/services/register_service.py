@@ -3,7 +3,7 @@ Service layer for staff registration.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from passlib.hash import bcrypt
+from app.auth.password import hash_password
 
 from app.models.company import User
 from app.db.base import UserRole, UserStatus
@@ -39,8 +39,8 @@ class RegisterService:
         if existing_phone:
             raise ConflictException("Phone number is already registered.")
 
-        # 3. Hash password using Passlib bcrypt
-        hashed_password = bcrypt.hash(obj_in.password)
+        # Hash password
+        hashed_password = hash_password(obj_in.password)
 
         # 4. Create User model instance
         new_user = User(
