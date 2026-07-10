@@ -143,11 +143,12 @@ export const QuotationsPage: React.FC = () => {
     setConvertConfirmOpen(true);
   };
 
-  const handleConvertToInvoiceConfirm = async () => {
+  const handleConvertToInvoiceConfirm = async (data?: { due_date?: string; notes?: string }) => {
     if (!quotationToConvert) return;
     try {
       await convertQuotation.mutateAsync({
         id: quotationToConvert.id,
+        data,
       });
       showSuccess(`Quotation ${quotationToConvert.quotation_number} successfully converted to finalized Invoice!`);
       setConvertConfirmOpen(false);
@@ -237,6 +238,9 @@ export const QuotationsPage: React.FC = () => {
     try {
       await updateStatus.mutateAsync({ id: q.id, data: { status: newStatus } });
       showSuccess(`Quotation marked as ${newStatus.toLowerCase()}.`);
+      if (viewQuotation && viewQuotation.id === q.id) {
+        setViewQuotation({ ...viewQuotation, status: newStatus });
+      }
     } catch (err: any) {
       showError(err?.response?.data?.detail || 'Failed to update status.');
     }
@@ -760,6 +764,42 @@ export const QuotationsPage: React.FC = () => {
               >
                 Share
               </Button>
+              {viewQuotation.status === 'DRAFT' && (
+                <Button
+                  variant="contained"
+                  color="info"
+                  onClick={() => handleStatusChange(viewQuotation, 'SENT')}
+                >
+                  Send Quotation
+                </Button>
+              )}
+              {viewQuotation.status === 'SENT' && (
+                <>
+                  <Button
+                    variant="contained"
+                    color="success"
+                    onClick={() => handleStatusChange(viewQuotation, 'ACCEPTED')}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    variant="contained"
+                    color="error"
+                    onClick={() => handleStatusChange(viewQuotation, 'REJECTED')}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
+              {(viewQuotation.status === 'REJECTED' || viewQuotation.status === 'EXPIRED') && (
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  onClick={() => handleStatusChange(viewQuotation, 'DRAFT')}
+                >
+                  Reset to Draft
+                </Button>
+              )}
               {viewQuotation.status === 'ACCEPTED' && (
                 <PrimaryButton
                   onClick={() => handleStartConvert(viewQuotation)}
@@ -792,15 +832,13 @@ export const QuotationsPage: React.FC = () => {
         cancelText="Cancel"
       />
 
-      {/* Convert Confirmation */}
-      <ConfirmationDialog
+      {/* Convert to Invoice Dialog */}
+      <ConvertToInvoiceDialog
         open={convertConfirmOpen}
-        title="Convert to Invoice"
-        description={`Convert quotation ${quotationToConvert?.quotation_number} into a Sales Invoice? This action will: Create a new invoice, Copy all quotation items, Preserve taxes and discounts, Update quotation status, Link quotation and invoice.`}
+        onClose={() => { setConvertConfirmOpen(false); setQuotationToConvert(null); }}
         onConfirm={handleConvertToInvoiceConfirm}
-        onCancel={() => { setConvertConfirmOpen(false); setQuotationToConvert(null); }}
-        confirmText="Convert Invoice"
-        cancelText="Cancel"
+        quotationNumber={quotationToConvert?.quotation_number}
+        loading={convertQuotation.isPending}
       />
 
       {/* Share Dialog */}
@@ -981,11 +1019,91 @@ const CreateQuotationDialog: React.FC<CreateQuotationDialogProps> = ({ open, onC
     }
   };
 
-  // Live summary
-  const lineSubtotals = lineItems
-    .filter((li) => li.product_id)
-    .map((li) => li.quantity * li.unit_price);
-  const subtotal = lineSubtotals.reduce((a, b) => a + b, 0);
+  // Live summary and calculations
+  const { company } = useAuth();
+  const selectedCustomer = useMemo(() => {
+    return customers.find((c) => c.id === customerId);
+  }, [customers, customerId]);
+
+  const isIntraState = useMemo(() => {
+    if (!company || !selectedCustomer) return true;
+    const companyState = (company.state || '').toLowerCase().trim();
+    const customerState = (selectedCustomer.billing_state || '').toLowerCase().trim();
+    return companyState === customerState;
+  }, [company, selectedCustomer]);
+
+  const calculationSummary = useMemo(() => {
+    let subtotalVal = 0;
+    let totalLineDiscount = 0;
+
+    const itemDetails = lineItems
+      .filter((li) => li.product_id)
+      .map((li) => {
+        const qty = li.quantity;
+        const price = li.unit_price;
+        const lineSubtotal = qty * price;
+        const lineDiscount = lineSubtotal * (li.discount_percentage / 100);
+        subtotalVal += lineSubtotal;
+        totalLineDiscount += lineDiscount;
+        return {
+          lineSubtotal,
+          lineDiscount,
+          gstRate: li.gst_rate,
+        };
+      });
+
+    let overallDiscountVal = 0;
+    if (discountType === 'PERCENTAGE' && discountValue > 0) {
+      overallDiscountVal = subtotalVal * (discountValue / 100);
+    } else if (discountType === 'FLAT' && discountValue > 0) {
+      overallDiscountVal = Math.min(discountValue, subtotalVal);
+    }
+
+    let totalTax = 0;
+    let cgstVal = 0;
+    let sgstVal = 0;
+    let igstVal = 0;
+
+    itemDetails.forEach((item) => {
+      const share = subtotalVal > 0 ? (item.lineSubtotal / subtotalVal) : 0;
+      const apportionedDiscount = overallDiscountVal * share;
+      const taxable = Math.max(0, item.lineSubtotal - item.lineDiscount - apportionedDiscount);
+      const lineTax = taxable * (item.gstRate / 100);
+      totalTax += lineTax;
+
+      if (isIntraState) {
+        const halfTax = Math.round((lineTax / 2) * 100) / 100;
+        cgstVal += halfTax;
+        sgstVal += halfTax;
+      } else {
+        igstVal += Math.round(lineTax * 100) / 100;
+      }
+    });
+
+    subtotalVal = Math.round(subtotalVal * 100) / 100;
+    totalLineDiscount = Math.round(totalLineDiscount * 100) / 100;
+    overallDiscountVal = Math.round(overallDiscountVal * 100) / 100;
+    totalTax = Math.round(totalTax * 100) / 100;
+    cgstVal = Math.round(cgstVal * 100) / 100;
+    sgstVal = Math.round(sgstVal * 100) / 100;
+    igstVal = Math.round(igstVal * 100) / 100;
+
+    const preRound = subtotalVal - overallDiscountVal + totalTax;
+    const roundedGrandTotal = Math.round(preRound);
+    const roundOffVal = Math.round((roundedGrandTotal - preRound) * 100) / 100;
+
+    return {
+      subtotal: subtotalVal,
+      productDiscounts: totalLineDiscount,
+      documentDiscount: overallDiscountVal,
+      cgst: cgstVal,
+      sgst: sgstVal,
+      igst: igstVal,
+      taxAmount: totalTax,
+      roundOff: roundOffVal,
+      grandTotal: roundedGrandTotal,
+    };
+  }, [lineItems, discountType, discountValue, isIntraState]);
 
   return (
     <MuiDialog
@@ -1177,7 +1295,7 @@ const CreateQuotationDialog: React.FC<CreateQuotationDialogProps> = ({ open, onC
                   </TableCell>
                   <TableCell align="right">
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {formatCurrency(li.quantity * li.unit_price)}
+                      {formatCurrency(li.quantity * li.unit_price * (1 - li.discount_percentage / 100))}
                     </Typography>
                   </TableCell>
                   <TableCell>
@@ -1201,82 +1319,164 @@ const CreateQuotationDialog: React.FC<CreateQuotationDialogProps> = ({ open, onC
 
         <Divider sx={{ my: 2 }} />
 
-        {/* Discount & Notes */}
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 3 }}>
-            <FormControl fullWidth size="small" variant="outlined">
-              <InputLabel id="discount-type-select-label" shrink>Discount Type</InputLabel>
-              <Select
-                labelId="discount-type-select-label"
-                value={discountType}
-                onChange={(e) => setDiscountType(e.target.value as 'PERCENTAGE' | 'FLAT' | '')}
-                label="Discount Type"
-                displayEmpty
-                notched
-                inputProps={{ 'aria-label': 'Discount Type' }}
-              >
-                <MenuItem value="">Select Discount Type</MenuItem>
-                <MenuItem value="PERCENTAGE">Percentage</MenuItem>
-                <MenuItem value="FLAT">Flat Amount</MenuItem>
-              </Select>
-            </FormControl>
+        {/* Discount, Notes & Price Preview */}
+        <Grid container spacing={3}>
+          {/* Left Column: Discount + Notes */}
+          <Grid size={{ xs: 12, md: 7 }}>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <FormControl fullWidth size="small" variant="outlined">
+                  <InputLabel id="discount-type-select-label" shrink>Discount Type</InputLabel>
+                  <Select
+                    labelId="discount-type-select-label"
+                    value={discountType}
+                    onChange={(e) => setDiscountType(e.target.value as 'PERCENTAGE' | 'FLAT' | '')}
+                    label="Discount Type"
+                    displayEmpty
+                    notched
+                    inputProps={{ 'aria-label': 'Discount Type' }}
+                  >
+                    <MenuItem value="">Select Discount Type</MenuItem>
+                    <MenuItem value="PERCENTAGE">Percentage</MenuItem>
+                    <MenuItem value="FLAT">Flat Amount</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={discountType === 'PERCENTAGE' ? 'Discount %' : 'Discount Amount'}
+                  type="number"
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
+                  disabled={!discountType}
+                  placeholder="0"
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    htmlInput: { 'aria-label': discountType === 'PERCENTAGE' ? 'Discount Percentage' : 'Discount Amount' }
+                  }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={2}
+                  size="small"
+                  label="Notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Enter internal notes or instructions"
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    htmlInput: { 'aria-label': 'Notes' }
+                  }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={2}
+                  size="small"
+                  label="Terms & Conditions"
+                  value={termsConditions}
+                  onChange={(e) => setTermsConditions(e.target.value)}
+                  placeholder="Enter terms and conditions"
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    htmlInput: { 'aria-label': 'Terms & Conditions' }
+                  }}
+                />
+              </Grid>
+            </Grid>
           </Grid>
-          <Grid size={{ xs: 12, md: 3 }}>
-            <TextField
-              fullWidth
-              size="small"
-              label={discountType === 'PERCENTAGE' ? 'Discount %' : 'Discount Amount'}
-              type="number"
-              value={discountValue}
-              onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
-              disabled={!discountType}
-              placeholder="0"
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: { 'aria-label': discountType === 'PERCENTAGE' ? 'Discount Percentage' : 'Discount Amount' }
-              }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, md: 3 }}>
-            <Box sx={{ pt: 1 }}>
-              <Typography variant="body2" color="text.secondary">Subtotal</Typography>
-              <Typography variant="h6" sx={{ fontWeight: 700 }}>{formatCurrency(subtotal)}</Typography>
-            </Box>
-          </Grid>
-        </Grid>
 
-        <Grid container spacing={2} sx={{ mt: 1 }}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              fullWidth
-              multiline
-              rows={2}
-              size="small"
-              label="Notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Enter internal notes or instructions"
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: { 'aria-label': 'Notes' }
+          {/* Right Column: Price & Tax Preview */}
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Paper
+              variant="outlined"
+              sx={{
+                p: 2.5,
+                borderRadius: '14px',
+                background: (theme) =>
+                  theme.palette.mode === 'dark'
+                    ? 'linear-gradient(135deg, rgba(30,41,59,0.8) 0%, rgba(15,23,42,0.9) 100%)'
+                    : 'linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 100%)',
+                border: '1px solid',
+                borderColor: 'divider',
               }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              fullWidth
-              multiline
-              rows={2}
-              size="small"
-              label="Terms & Conditions"
-              value={termsConditions}
-              onChange={(e) => setTermsConditions(e.target.value)}
-              placeholder="Enter terms and conditions"
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: { 'aria-label': 'Terms & Conditions' }
-              }}
-            />
+            >
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <IndianRupee size={16} /> Price & Tax Preview
+              </Typography>
+              <Stack spacing={1}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Typography variant="body2" color="text.secondary">Subtotal</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(calculationSummary.subtotal)}</Typography>
+                </Box>
+                {calculationSummary.productDiscounts > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">Item Discounts</Typography>
+                    <Typography variant="body2" color="error.main" sx={{ fontWeight: 600 }}>−{formatCurrency(calculationSummary.productDiscounts)}</Typography>
+                  </Box>
+                )}
+                {calculationSummary.documentDiscount > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Doc. Discount {discountType === 'PERCENTAGE' ? `(${discountValue}%)` : '(Flat)'}
+                    </Typography>
+                    <Typography variant="body2" color="error.main" sx={{ fontWeight: 600 }}>−{formatCurrency(calculationSummary.documentDiscount)}</Typography>
+                  </Box>
+                )}
+                <Divider />
+                {calculationSummary.cgst > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">CGST</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(calculationSummary.cgst)}</Typography>
+                  </Box>
+                )}
+                {calculationSummary.sgst > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">SGST</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(calculationSummary.sgst)}</Typography>
+                  </Box>
+                )}
+                {calculationSummary.igst > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">IGST</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(calculationSummary.igst)}</Typography>
+                  </Box>
+                )}
+                {calculationSummary.taxAmount === 0 && calculationSummary.subtotal > 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">Tax</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(0)}</Typography>
+                  </Box>
+                )}
+                {calculationSummary.roundOff !== 0 && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="body2" color="text.secondary">Round Off</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCurrency(calculationSummary.roundOff)}</Typography>
+                  </Box>
+                )}
+                <Divider />
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.5 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Grand Total</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'primary.main' }}>
+                    {formatCurrency(calculationSummary.grandTotal)}
+                  </Typography>
+                </Box>
+                {selectedCustomer && (
+                  <Box sx={{ mt: 1, p: 1, borderRadius: '8px', bgcolor: isIntraState ? 'success.50' : 'info.50', border: '1px solid', borderColor: isIntraState ? 'success.200' : 'info.200' }}>
+                    <Typography variant="caption" sx={{ fontWeight: 600, color: isIntraState ? 'success.main' : 'info.main' }}>
+                      {isIntraState ? '✓ Intra-state (CGST + SGST)' : '✓ Inter-state (IGST)'}
+                    </Typography>
+                  </Box>
+                )}
+              </Stack>
+            </Paper>
           </Grid>
         </Grid>
       </DialogContent>
@@ -1287,6 +1487,89 @@ const CreateQuotationDialog: React.FC<CreateQuotationDialogProps> = ({ open, onC
           loading={createQuotation.isPending}
         >
           Create Quotation
+        </PrimaryButton>
+      </DialogActions>
+    </MuiDialog>
+  );
+};
+
+
+// ─── Convert To Invoice Dialog ───────────────────────────────────────────
+interface ConvertToInvoiceDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: (data: { due_date?: string; notes?: string }) => void;
+  quotationNumber?: string;
+  loading?: boolean;
+}
+
+const ConvertToInvoiceDialog: React.FC<ConvertToInvoiceDialogProps> = ({
+  open,
+  onClose,
+  onConfirm,
+  quotationNumber,
+  loading = false,
+}) => {
+  const [dueDate, setDueDate] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const handleConfirm = () => {
+    onConfirm({
+      due_date: dueDate || undefined,
+      notes: notes || undefined,
+    });
+  };
+
+  return (
+    <MuiDialog
+      open={open}
+      onClose={loading ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      slotProps={{ paper: { sx: { borderRadius: '16px' } } }}
+    >
+      <DialogTitle sx={{ fontWeight: 700 }}>Convert to Invoice</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
+          Convert quotation <strong>{quotationNumber}</strong> into a Sales Invoice? This action will copy all items, preserve taxes and discounts, update quotation status, and link them together.
+        </Typography>
+        <Stack spacing={2.5} sx={{ mt: 1 }}>
+          <TextField
+            fullWidth
+            size="small"
+            label="Invoice Due Date"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            placeholder="MM/DD/YYYY"
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { 'aria-label': 'Invoice Due Date' }
+            }}
+            sx={dateInputSx}
+          />
+          <TextField
+            fullWidth
+            multiline
+            rows={3}
+            size="small"
+            label="Invoice Notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Enter notes for this invoice (optional)"
+            slotProps={{
+              inputLabel: { shrink: true },
+              htmlInput: { 'aria-label': 'Invoice Notes' }
+            }}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+        <Button onClick={onClose} disabled={loading}>
+          Cancel
+        </Button>
+        <PrimaryButton onClick={handleConfirm} loading={loading}>
+          Convert to Invoice
         </PrimaryButton>
       </DialogActions>
     </MuiDialog>

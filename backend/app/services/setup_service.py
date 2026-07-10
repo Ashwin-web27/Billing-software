@@ -81,6 +81,12 @@ class SetupService:
         db.add(admin_user)
         await db.flush()
 
+        # Seed default tax configurations
+        from app.repositories.tax_configuration_repository import TaxConfigurationRepository
+        from app.services.tax_configuration_service import TaxConfigurationService
+        tax_service = TaxConfigurationService(TaxConfigurationRepository())
+        await tax_service.seed_default_taxes(db, company_id=company.id)
+
         logger.info(
             "application_setup_completed",
             company_name=company.company_name,

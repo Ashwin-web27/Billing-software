@@ -11,7 +11,6 @@ import {
   Box,
   Divider,
   Stack,
-  CircularProgress,
 } from '@mui/material';
 import { Mail, MessageCircle, Download, Send } from 'lucide-react';
 import { useSnackbar } from './Feedback';
@@ -140,8 +139,8 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
             <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
               <Mail size={16} /> Share via Email
             </Typography>
-            <Grid container spacing={1.5} alignItems="center">
-              <Grid item xs={12} sm={8}>
+            <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Grid size={{ xs: 12, sm: 8 }}>
                 <TextField
                   fullWidth
                   size="small"
@@ -152,7 +151,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
                   disabled={emailLoading}
                 />
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <PrimaryButton
                   fullWidth
                   onClick={handleShareEmail}
@@ -173,8 +172,8 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
             <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
               <MessageCircle size={16} /> Share via WhatsApp
             </Typography>
-            <Grid container spacing={1.5} alignItems="center">
-              <Grid item xs={12} sm={8}>
+            <Grid container spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Grid size={{ xs: 12, sm: 8 }}>
                 <TextField
                   fullWidth
                   size="small"
@@ -185,7 +184,7 @@ export const ShareDialog: React.FC<ShareDialogProps> = ({
                   disabled={whatsappLoading}
                 />
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid size={{ xs: 12, sm: 4 }}>
                 <PrimaryButton
                   fullWidth
                   color="success"
