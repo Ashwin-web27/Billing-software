@@ -1,43 +1,46 @@
 openapi: 3.0.3
 info:
   title: Billing & Inventory Software API
-  description: >
-    Phase 1 REST API specification covering quotations, sales invoicing, purchase orders,
-    inventory, expenses, GST compliance, e-way bill generation, and WhatsApp notifications.
-    GST and E-Way Bill logic is implemented per rules supplied by the client/CA; this
-    specification does not constitute tax advice.
+  description: "Phase 1 REST API specification covering quotations, sales invoicing,\
+    \ purchase orders, inventory, expenses, GST compliance, e-way bill generation,\
+    \ and WhatsApp notifications. GST and E-Way Bill logic is implemented per rules\
+    \ supplied by the client/CA; this specification does not constitute tax advice.\n\
+    \ Includes Khata (customer credit/debit ledger), credit notes, debit notes, invoice\
+    \ returns, and multi-account switching."
   version: 1.0.0
 servers:
-  - url: https://api.example.com/v1
-    description: Production (Hostinger VPS, Dockerized)
-  - url: http://localhost:3000/v1
-    description: Local development
-
+- url: https://api.example.com/v1
+  description: Production (Hostinger VPS, Dockerized)
+- url: http://localhost:3000/v1
+  description: Local development
 tags:
-  - name: Auth
-  - name: Users
-  - name: Company & Tax Config
-  - name: Customers
-  - name: Vendors
-  - name: Products
-  - name: Quotations
-  - name: Sales Invoicing
-  - name: Purchase Orders
-  - name: Inventory
-  - name: Expenses
-  - name: GST Compliance
-  - name: E-Way Bill
-  - name: WhatsApp Notifications
-  - name: Reports
-
+- name: Auth
+- name: Users
+- name: Company & Tax Config
+- name: Customers
+- name: Vendors
+- name: Products
+- name: Quotations
+- name: Sales Invoicing
+- name: Purchase Orders
+- name: Inventory
+- name: Expenses
+- name: GST Compliance
+- name: E-Way Bill
+- name: WhatsApp Notifications
+- name: Reports
+- name: Khata
+- name: Credit Notes
+- name: Debit Notes
+- name: Invoice Returns
+- name: Account Switching
 security:
-  - bearerAuth: []
-
+- bearerAuth: []
 paths:
-  # ---------- AUTH ----------
   /auth/login:
     post:
-      tags: [Auth]
+      tags:
+      - Auth
       summary: Authenticate user and obtain JWT
       security: []
       requestBody:
@@ -46,10 +49,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, password]
+              required:
+              - email
+              - password
               properties:
-                email: { type: string, format: email }
-                password: { type: string, format: password }
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
       responses:
         '200':
           description: Login successful
@@ -58,14 +67,18 @@ paths:
               schema:
                 type: object
                 properties:
-                  accessToken: { type: string }
-                  refreshToken: { type: string }
-                  user: { $ref: '#/components/schemas/User' }
-        '401': { description: Invalid credentials }
-
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Invalid credentials
   /auth/refresh:
     post:
-      tags: [Auth]
+      tags:
+      - Auth
       summary: Refresh access token
       security: []
       requestBody:
@@ -74,27 +87,30 @@ paths:
           application/json:
             schema:
               type: object
-              required: [refreshToken]
+              required:
+              - refreshToken
               properties:
-                refreshToken: { type: string }
+                refreshToken:
+                  type: string
       responses:
-        '200': { description: New access token issued }
-
+        '200':
+          description: New access token issued
   /auth/logout:
     post:
-      tags: [Auth]
+      tags:
+      - Auth
       summary: Invalidate current session
       responses:
-        '204': { description: Logged out }
-
-  # ---------- USERS ----------
+        '204':
+          description: Logged out
   /users:
     get:
-      tags: [Users]
+      tags:
+      - Users
       summary: List users
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
           description: List of users
@@ -103,47 +119,71 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/User' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Users]
+      tags:
+      - Users
       summary: Create a user
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/UserInput' }
+            schema:
+              $ref: '#/components/schemas/UserInput'
       responses:
-        '201': { description: User created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
-
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
   /users/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Users]
+      tags:
+      - Users
       summary: Get a user by ID
       responses:
-        '200': { description: User found, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
     put:
-      tags: [Users]
+      tags:
+      - Users
       summary: Update a user
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/UserInput' }
+            schema:
+              $ref: '#/components/schemas/UserInput'
       responses:
-        '200': { description: User updated }
+        '200':
+          description: User updated
     delete:
-      tags: [Users]
+      tags:
+      - Users
       summary: Delete a user
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /users/{id}/role:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     put:
-      tags: [Users]
+      tags:
+      - Users
       summary: Update a user's RBAC role
       requestBody:
         required: true
@@ -152,57 +192,73 @@ paths:
             schema:
               type: object
               properties:
-                role: { type: string, enum: [admin, staff] }
+                role:
+                  type: string
+                  enum:
+                  - admin
+                  - staff
       responses:
-        '200': { description: Role updated }
-
-  # ---------- COMPANY & TAX CONFIG ----------
+        '200':
+          description: Role updated
   /company:
     get:
-      tags: [Company & Tax Config]
+      tags:
+      - Company & Tax Config
       summary: Get company profile
       responses:
-        '200': { description: Company profile, content: { application/json: { schema: { $ref: '#/components/schemas/Company' } } } }
+        '200':
+          description: Company profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
     put:
-      tags: [Company & Tax Config]
+      tags:
+      - Company & Tax Config
       summary: Update company profile
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Company' }
+            schema:
+              $ref: '#/components/schemas/Company'
       responses:
-        '200': { description: Updated }
-
+        '200':
+          description: Updated
   /tax-rates:
     get:
-      tags: [Company & Tax Config]
+      tags:
+      - Company & Tax Config
       summary: List configurable GST tax rates
       responses:
-        '200': { description: Tax rate list }
+        '200':
+          description: Tax rate list
     post:
-      tags: [Company & Tax Config]
+      tags:
+      - Company & Tax Config
       summary: Add a tax rate
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /tax-rates/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     put:
-      tags: [Company & Tax Config]
+      tags:
+      - Company & Tax Config
       summary: Update a tax rate
       responses:
-        '200': { description: Updated }
-
-  # ---------- CUSTOMERS ----------
+        '200':
+          description: Updated
   /customers:
     get:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: List customers
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/SearchParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/SearchParam'
       responses:
         '200':
           description: List of customers
@@ -211,118 +267,148 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/Customer' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Customer'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: Create a customer
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CustomerInput' }
+            schema:
+              $ref: '#/components/schemas/CustomerInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /customers/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: Get a customer by ID
       responses:
-        '200': { description: Found }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '200':
+          description: Found
+        '404':
+          $ref: '#/components/responses/NotFound'
     put:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: Update a customer
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: Delete a customer
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /customers/{id}/invoices:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: List invoices for a customer
       responses:
-        '200': { description: Invoice list }
-
+        '200':
+          description: Invoice list
   /customers/{id}/outstanding:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Customers]
+      tags:
+      - Customers
       summary: Get outstanding receivables for a customer
       responses:
-        '200': { description: Outstanding balance }
-
-  # ---------- VENDORS ----------
+        '200':
+          description: Outstanding balance
   /vendors:
     get:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: List vendors
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
       responses:
-        '200': { description: List of vendors }
+        '200':
+          description: List of vendors
     post:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: Create a vendor
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/VendorInput' }
+            schema:
+              $ref: '#/components/schemas/VendorInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /vendors/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: Get a vendor by ID
       responses:
-        '200': { description: Found }
+        '200':
+          description: Found
     put:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: Update a vendor
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: Delete a vendor
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /vendors/{id}/purchase-orders:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: List purchase orders for a vendor
       responses:
-        '200': { description: PO list }
-
+        '200':
+          description: PO list
   /vendors/{id}/outstanding:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Vendors]
+      tags:
+      - Vendors
       summary: Get outstanding payables for a vendor
       responses:
-        '200': { description: Outstanding balance }
-
-  # ---------- PRODUCTS ----------
+        '200':
+          description: Outstanding balance
   /products:
     get:
-      tags: [Products]
+      tags:
+      - Products
       summary: List products
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/SearchParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/SearchParam'
       responses:
         '200':
           description: List of products
@@ -331,137 +417,187 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/Product' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Products]
+      tags:
+      - Products
       summary: Create a product
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ProductInput' }
+            schema:
+              $ref: '#/components/schemas/ProductInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /products/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Products]
+      tags:
+      - Products
       summary: Get a product by ID
       responses:
-        '200': { description: Found }
+        '200':
+          description: Found
     put:
-      tags: [Products]
+      tags:
+      - Products
       summary: Update a product
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Products]
+      tags:
+      - Products
       summary: Delete a product
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /products/{id}/barcode:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Products]
+      tags:
+      - Products
       summary: Generate or fetch barcode image for a product
       responses:
         '200':
           description: Barcode image
           content:
-            image/png: { schema: { type: string, format: binary } }
-
+            image/png:
+              schema:
+                type: string
+                format: binary
   /products/{id}/barcode/print:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Products]
+      tags:
+      - Products
       summary: Queue a barcode label print job
       responses:
-        '202': { description: Print job queued }
-
+        '202':
+          description: Print job queued
   /products/low-stock:
     get:
-      tags: [Products]
+      tags:
+      - Products
       summary: List products below reorder level
       responses:
-        '200': { description: Low stock list }
-
+        '200':
+          description: Low stock list
   /products/search:
     get:
-      tags: [Products]
+      tags:
+      - Products
       summary: Search products by barcode or keyword (used for scan-to-add)
       parameters:
-        - name: barcode
-          in: query
-          schema: { type: string }
-        - name: q
-          in: query
-          schema: { type: string }
+      - name: barcode
+        in: query
+        schema:
+          type: string
+      - name: q
+        in: query
+        schema:
+          type: string
       responses:
-        '200': { description: Matching products }
-
-  # ---------- QUOTATIONS ----------
+        '200':
+          description: Matching products
   /quotations:
     get:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: List quotations
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/StatusParam'
       responses:
-        '200': { description: List of quotations }
+        '200':
+          description: List of quotations
     post:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Create a quotation
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/QuotationInput' }
+            schema:
+              $ref: '#/components/schemas/QuotationInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /quotations/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Get a quotation by ID
       responses:
-        '200': { description: Found, content: { application/json: { schema: { $ref: '#/components/schemas/Quotation' } } } }
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quotation'
     put:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Update a quotation
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Delete a quotation
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /quotations/{id}/convert-to-invoice:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Convert an accepted quotation into a sales invoice
       responses:
-        '201': { description: Invoice created from quotation, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
-
+        '201':
+          description: Invoice created from quotation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
   /quotations/{id}/pdf:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Download quotation as PDF
       responses:
-        '200': { description: PDF file, content: { application/pdf: { schema: { type: string, format: binary } } } }
-
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
   /quotations/{id}/send:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Quotations]
+      tags:
+      - Quotations
       summary: Send quotation via email or WhatsApp
       requestBody:
         content:
@@ -469,19 +605,23 @@ paths:
             schema:
               type: object
               properties:
-                channel: { type: string, enum: [email, whatsapp] }
+                channel:
+                  type: string
+                  enum:
+                  - email
+                  - whatsapp
       responses:
-        '202': { description: Send job queued }
-
-  # ---------- SALES INVOICING ----------
+        '202':
+          description: Send job queued
   /invoices:
     get:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: List sales invoices
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/StatusParam'
       responses:
         '200':
           description: List of invoices
@@ -490,112 +630,158 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/Invoice' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Create a sales invoice (draft)
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/InvoiceInput' }
+            schema:
+              $ref: '#/components/schemas/InvoiceInput'
       responses:
-        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
-
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
   /invoices/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Get an invoice by ID
       responses:
-        '200': { description: Found, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
     put:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Update a draft invoice
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Delete a draft invoice (finalized invoices cannot be deleted)
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /invoices/{id}/finalize:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Finalize invoice and lock the sequential invoice number
       responses:
-        '200': { description: Invoice finalized }
-
+        '200':
+          description: Invoice finalized
   /invoices/{id}/pdf:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Download invoice as PDF
       responses:
-        '200': { description: PDF file, content: { application/pdf: { schema: { type: string, format: binary } } } }
-
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
   /invoices/{id}/send-whatsapp:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Send invoice PDF/link via WhatsApp
       responses:
-        '202': { description: Send job queued }
-
+        '202':
+          description: Send job queued
   /invoices/{id}/send-email:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Send invoice via email
       responses:
-        '202': { description: Send job queued }
-
+        '202':
+          description: Send job queued
   /invoices/{id}/payments:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: List payments recorded against an invoice
       responses:
-        '200': { description: Payment list }
+        '200':
+          description: Payment list
     post:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: Record a payment (full or partial) against an invoice
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PaymentInput' }
+            schema:
+              $ref: '#/components/schemas/PaymentInput'
       responses:
-        '201': { description: Payment recorded }
-
+        '201':
+          description: Payment recorded
   /invoices/outstanding:
     get:
-      tags: [Sales Invoicing]
+      tags:
+      - Sales Invoicing
       summary: List all outstanding (unpaid/partially paid) invoices
       responses:
-        '200': { description: Outstanding invoices }
-
+        '200':
+          description: Outstanding invoices
   /invoices/{id}/eway-bill:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [E-Way Bill]
+      tags:
+      - E-Way Bill
       summary: Get the e-way bill linked to an invoice, if any
       responses:
-        '200': { description: Linked e-way bill, content: { application/json: { schema: { $ref: '#/components/schemas/EwayBill' } } } }
-        '404': { description: No e-way bill generated for this invoice }
-
-  # ---------- PURCHASE ORDERS ----------
+        '200':
+          description: Linked e-way bill
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EwayBill'
+        '404':
+          description: No e-way bill generated for this invoice
   /purchase-orders:
     get:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: List purchase orders
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
-        - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/StatusParam'
       responses:
         '200':
           description: List of POs
@@ -604,50 +790,71 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/PurchaseOrder' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PurchaseOrder'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Create a purchase order
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PurchaseOrderInput' }
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /purchase-orders/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Get a purchase order by ID
       responses:
-        '200': { description: Found, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrder' } } } }
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
     put:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Update a purchase order
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Delete a draft purchase order
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /purchase-orders/{id}/send:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Mark PO as sent to vendor
       responses:
-        '200': { description: PO marked as sent }
-
+        '200':
+          description: PO marked as sent
   /purchase-orders/{id}/receive:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Purchase Orders]
-      summary: Record receipt of goods against a PO (partial or full); updates inventory stock ledger
+      tags:
+      - Purchase Orders
+      summary: Record receipt of goods against a PO (partial or full); updates inventory
+        stock ledger
       requestBody:
         required: true
         content:
@@ -660,67 +867,85 @@ paths:
                   items:
                     type: object
                     properties:
-                      productId: { type: string, format: uuid }
-                      quantityReceived: { type: number }
+                      productId:
+                        type: string
+                        format: uuid
+                      quantityReceived:
+                        type: number
       responses:
-        '200': { description: "Receipt recorded, stock updated" }
-
+        '200':
+          description: Receipt recorded, stock updated
   /purchase-orders/{id}/pdf:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Purchase Orders]
+      tags:
+      - Purchase Orders
       summary: Download PO as PDF
       responses:
-        '200': { description: PDF file, content: { application/pdf: { schema: { type: string, format: binary } } } }
-
-  # ---------- INVENTORY ----------
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
   /inventory/stock:
     get:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: Get current stock levels for all products
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
       responses:
-        '200': { description: Stock levels }
-
+        '200':
+          description: Stock levels
   /inventory/stock/{productId}:
     parameters:
-      - name: productId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
+    - name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     get:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: Get current stock level for a single product
       responses:
-        '200': { description: Stock level }
-
+        '200':
+          description: Stock level
   /inventory/ledger:
     get:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: Get full stock movement history (all products)
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
       responses:
-        '200': { description: Ledger entries }
-
+        '200':
+          description: Ledger entries
   /inventory/ledger/{productId}:
     parameters:
-      - name: productId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
+    - name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     get:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: Get stock movement history for a single product
       responses:
-        '200': { description: Ledger entries }
-
+        '200':
+          description: Ledger entries
   /inventory/adjustments:
     post:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: Record a manual stock adjustment (damage, return, correction)
       requestBody:
         required: true
@@ -728,29 +953,38 @@ paths:
           application/json:
             schema:
               type: object
-              required: [productId, quantityChange, reason]
+              required:
+              - productId
+              - quantityChange
+              - reason
               properties:
-                productId: { type: string, format: uuid }
-                quantityChange: { type: number, description: "Positive to increase, negative to decrease" }
-                reason: { type: string }
+                productId:
+                  type: string
+                  format: uuid
+                quantityChange:
+                  type: number
+                  description: Positive to increase, negative to decrease
+                reason:
+                  type: string
       responses:
-        '201': { description: Adjustment recorded }
-
+        '201':
+          description: Adjustment recorded
   /inventory/low-stock:
     get:
-      tags: [Inventory]
+      tags:
+      - Inventory
       summary: List products at or below reorder level
       responses:
-        '200': { description: Low stock list }
-
-  # ---------- EXPENSES ----------
+        '200':
+          description: Low stock list
   /expenses:
     get:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: List expenses
       parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
       responses:
         '200':
           description: List of expenses
@@ -759,41 +993,55 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: array, items: { $ref: '#/components/schemas/Expense' } }
-                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Expense'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
     post:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Record an expense
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ExpenseInput' }
+            schema:
+              $ref: '#/components/schemas/ExpenseInput'
       responses:
-        '201': { description: Created }
-
+        '201':
+          description: Created
   /expenses/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Get an expense by ID
       responses:
-        '200': { description: Found }
+        '200':
+          description: Found
     put:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Update an expense
       responses:
-        '200': { description: Updated }
+        '200':
+          description: Updated
     delete:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Delete an expense
       responses:
-        '204': { description: Deleted }
-
+        '204':
+          description: Deleted
   /expenses/{id}/receipt:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Upload a receipt/supporting document for an expense
       requestBody:
         required: true
@@ -802,61 +1050,75 @@ paths:
             schema:
               type: object
               properties:
-                file: { type: string, format: binary }
+                file:
+                  type: string
+                  format: binary
       responses:
-        '201': { description: Receipt attached }
-
+        '201':
+          description: Receipt attached
   /expenses/report:
     get:
-      tags: [Expenses]
+      tags:
+      - Expenses
       summary: Get expense report filtered by category and date range
       parameters:
-        - name: category
-          in: query
-          schema: { type: string }
-        - name: startDate
-          in: query
-          schema: { type: string, format: date }
-        - name: endDate
-          in: query
-          schema: { type: string, format: date }
+      - name: category
+        in: query
+        schema:
+          type: string
+      - name: startDate
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: endDate
+        in: query
+        schema:
+          type: string
+          format: date
       responses:
-        '200': { description: Expense report }
-
-  # ---------- GST COMPLIANCE ----------
+        '200':
+          description: Expense report
   /gst/gstr1:
     get:
-      tags: [GST Compliance]
+      tags:
+      - GST Compliance
       summary: Get GSTR-1 style outward supplies (sales) summary export
       parameters:
-        - name: month
-          in: query
-          schema: { type: string, example: "2026-06" }
+      - name: month
+        in: query
+        schema:
+          type: string
+          example: 2026-06
       responses:
-        '200': { description: GSTR-1 style report }
-
+        '200':
+          description: GSTR-1 style report
   /gst/gstr2:
     get:
-      tags: [GST Compliance]
+      tags:
+      - GST Compliance
       summary: Get GSTR-2 style inward supplies (purchases) summary export
       parameters:
-        - name: month
-          in: query
-          schema: { type: string, example: "2026-06" }
+      - name: month
+        in: query
+        schema:
+          type: string
+          example: 2026-06
       responses:
-        '200': { description: GSTR-2 style report }
-
+        '200':
+          description: GSTR-2 style report
   /gst/hsn-summary:
     get:
-      tags: [GST Compliance]
+      tags:
+      - GST Compliance
       summary: Get HSN/SAC-wise sales summary
       responses:
-        '200': { description: HSN summary }
-
-  # ---------- E-WAY BILL ----------
+        '200':
+          description: HSN summary
   /eway-bills:
     post:
-      tags: [E-Way Bill]
+      tags:
+      - E-Way Bill
       summary: Generate an e-way bill against an invoice (calls GSP adapter)
       requestBody:
         required: true
@@ -864,46 +1126,63 @@ paths:
           application/json:
             schema:
               type: object
-              required: [invoiceId, transportDetails]
+              required:
+              - invoiceId
+              - transportDetails
               properties:
-                invoiceId: { type: string, format: uuid }
+                invoiceId:
+                  type: string
+                  format: uuid
                 transportDetails:
                   type: object
                   properties:
-                    transporterId: { type: string }
-                    vehicleNumber: { type: string }
-                    distanceKm: { type: number }
+                    transporterId:
+                      type: string
+                    vehicleNumber:
+                      type: string
+                    distanceKm:
+                      type: number
       responses:
-        '202': { description: E-way bill generation queued (async call to GSP) }
-
+        '202':
+          description: E-way bill generation queued (async call to GSP)
   /eway-bills/{id}:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [E-Way Bill]
+      tags:
+      - E-Way Bill
       summary: Get e-way bill details
       responses:
-        '200': { description: Found, content: { application/json: { schema: { $ref: '#/components/schemas/EwayBill' } } } }
-
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EwayBill'
   /eway-bills/{id}/status:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [E-Way Bill]
+      tags:
+      - E-Way Bill
       summary: Poll current status of an e-way bill from the GSP
       responses:
-        '200': { description: Current status }
-
+        '200':
+          description: Current status
   /eway-bills/{id}/cancel:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     post:
-      tags: [E-Way Bill]
+      tags:
+      - E-Way Bill
       summary: Cancel an e-way bill (within the GST-allowed cancellation window)
       responses:
-        '200': { description: Cancelled }
-
-  # ---------- WHATSAPP NOTIFICATIONS ----------
+        '200':
+          description: Cancelled
   /notifications/whatsapp/send:
     post:
-      tags: [WhatsApp Notifications]
+      tags:
+      - WhatsApp Notifications
       summary: Send a WhatsApp message using an approved template (generic, used internally)
       requestBody:
         required: true
@@ -911,311 +1190,1187 @@ paths:
           application/json:
             schema:
               type: object
-              required: [to, templateName, parameters]
+              required:
+              - to
+              - templateName
+              - parameters
               properties:
-                to: { type: string, example: "+919800000000" }
-                templateName: { type: string }
-                parameters: { type: object }
+                to:
+                  type: string
+                  example: '+919800000000'
+                templateName:
+                  type: string
+                parameters:
+                  type: object
       responses:
-        '202': { description: Message queued for delivery }
-
+        '202':
+          description: Message queued for delivery
   /notifications/whatsapp/templates:
     get:
-      tags: [WhatsApp Notifications]
+      tags:
+      - WhatsApp Notifications
       summary: List Meta-approved WhatsApp message templates
       responses:
-        '200': { description: Template list }
-
+        '200':
+          description: Template list
   /notifications/whatsapp/{id}/status:
-    parameters: [ { $ref: '#/components/parameters/IdParam' } ]
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
     get:
-      tags: [WhatsApp Notifications]
+      tags:
+      - WhatsApp Notifications
       summary: Get delivery status of a sent WhatsApp message
       responses:
-        '200': { description: Delivery status }
-
-  # ---------- REPORTS ----------
+        '200':
+          description: Delivery status
   /reports/receivables:
     get:
-      tags: [Reports]
+      tags:
+      - Reports
       summary: Get outstanding receivables report (by customer)
       responses:
-        '200': { description: Receivables report }
-
+        '200':
+          description: Receivables report
   /reports/payables:
     get:
-      tags: [Reports]
+      tags:
+      - Reports
       summary: Get outstanding payables report (by vendor)
       responses:
-        '200': { description: Payables report }
-
+        '200':
+          description: Payables report
   /reports/stock-valuation:
     get:
-      tags: [Reports]
+      tags:
+      - Reports
       summary: Get current stock valuation report
       responses:
-        '200': { description: Stock valuation }
-
+        '200':
+          description: Stock valuation
   /reports/sales-summary:
     get:
-      tags: [Reports]
+      tags:
+      - Reports
       summary: Get sales summary report
       parameters:
-        - name: startDate
-          in: query
-          schema: { type: string, format: date }
-        - name: endDate
-          in: query
-          schema: { type: string, format: date }
+      - name: startDate
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: endDate
+        in: query
+        schema:
+          type: string
+          format: date
       responses:
-        '200': { description: Sales summary }
-
+        '200':
+          description: Sales summary
   /reports/expense-summary:
     get:
-      tags: [Reports]
+      tags:
+      - Reports
       summary: Get expense summary report
       responses:
-        '200': { description: Expense summary }
-
+        '200':
+          description: Expense summary
+  /auth/companies:
+    get:
+      tags:
+      - Account Switching
+      summary: List all companies the logged-in user belongs to
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Company list with roles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserCompany'
+  /auth/switch-company:
+    post:
+      tags:
+      - Account Switching
+      summary: Switch active company — issues a new JWT scoped to the selected company
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - company_id
+              properties:
+                company_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: New JWT issued for selected company
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  company:
+                    $ref: '#/components/schemas/UserCompany'
+        '403':
+          description: User is not a member of this company
+  /invoices/{id}/return:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    post:
+      tags:
+      - Invoice Returns
+      summary: Record a return against a finalized invoice (full or partial)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceReturnInput'
+      responses:
+        '201':
+          description: Return recorded. Credit note created automatically. Stock updated
+            based on return type (saleable or defective).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceReturn'
+  /invoices/{id}/returns:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    get:
+      tags:
+      - Invoice Returns
+      summary: List all returns recorded against an invoice
+      responses:
+        '200':
+          description: Returns list
+  /credit-notes:
+    get:
+      tags:
+      - Credit Notes
+      summary: List credit notes
+      parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - $ref: '#/components/parameters/StatusParam'
+      - name: customer_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: List of credit notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CreditNote'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+    post:
+      tags:
+      - Credit Notes
+      summary: Create a credit note manually (e.g. for goodwill adjustment)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditNoteInput'
+      responses:
+        '201':
+          description: Credit note created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNote'
+  /credit-notes/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    get:
+      tags:
+      - Credit Notes
+      summary: Get a credit note by ID
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditNote'
+  /credit-notes/{id}/apply:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    post:
+      tags:
+      - Credit Notes
+      summary: Apply a credit note (fully or partially) against an invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - invoice_id
+              - amount
+              properties:
+                invoice_id:
+                  type: string
+                  format: uuid
+                amount:
+                  type: number
+                  description: Amount to apply — must not exceed credit note balance
+                    or invoice outstanding
+      responses:
+        '200':
+          description: Credit applied. Remaining credit stays on customer Khata. Invoice
+            outstanding updated.
+  /credit-notes/{id}/pdf:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    get:
+      tags:
+      - Credit Notes
+      summary: Download credit note as PDF
+      responses:
+        '200':
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /debit-notes:
+    get:
+      tags:
+      - Debit Notes
+      summary: List debit notes
+      parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - name: customer_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: List of debit notes
+    post:
+      tags:
+      - Debit Notes
+      summary: Create a debit note (e.g. for additional charges, price difference)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebitNoteInput'
+      responses:
+        '201':
+          description: Debit note created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebitNote'
+  /debit-notes/{id}:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    get:
+      tags:
+      - Debit Notes
+      summary: Get a debit note by ID
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebitNote'
+  /debit-notes/{id}/pdf:
+    parameters:
+    - $ref: '#/components/parameters/IdParam'
+    get:
+      tags:
+      - Debit Notes
+      summary: Download debit note as PDF
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /khata/customers/{customer_id}:
+    parameters:
+    - name: customer_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Khata
+      summary: Get full Khata ledger for a customer (all debits, credits, running
+        balance)
+      parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      - name: start_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: end_date
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Khata ledger with running balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer:
+                    $ref: '#/components/schemas/Customer'
+                  opening_balance:
+                    type: number
+                  closing_balance:
+                    type: number
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KhataEntry'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+  /khata/customers/{customer_id}/balance:
+    parameters:
+    - name: customer_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Khata
+      summary: Get current outstanding balance for a customer
+      responses:
+        '200':
+          description: Current balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer_id:
+                    type: string
+                  balance:
+                    type: number
+                    description: Positive = customer owes, Negative = credit in hand
+                  credit_limit:
+                    type: number
+                  available_credit:
+                    type: number
+  /khata/customers/{customer_id}/statement:
+    parameters:
+    - name: customer_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Khata
+      summary: Download customer account statement as PDF for a date range
+      parameters:
+      - name: start_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: end_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Account statement PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /khata/customers/{customer_id}/opening-balance:
+    parameters:
+    - name: customer_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      tags:
+      - Khata
+      summary: Set or update opening balance for a customer (for onboarding existing
+        customers)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              - type
+              properties:
+                amount:
+                  type: number
+                type:
+                  type: string
+                  enum:
+                  - debit
+                  - credit
+                  description: debit = customer owes you, credit = you owe customer
+      responses:
+        '201':
+          description: Opening balance set
+  /khata/summary:
+    get:
+      tags:
+      - Khata
+      summary: Get Khata summary across all customers (total receivables, total credits
+        in hand)
+      responses:
+        '200':
+          description: Khata summary
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
   parameters:
     IdParam:
       name: id
       in: path
       required: true
-      schema: { type: string, format: uuid }
+      schema:
+        type: string
+        format: uuid
     PageParam:
       name: page
       in: query
-      schema: { type: integer, default: 1 }
+      schema:
+        type: integer
+        default: 1
     LimitParam:
       name: limit
       in: query
-      schema: { type: integer, default: 20 }
+      schema:
+        type: integer
+        default: 20
     SearchParam:
       name: search
       in: query
-      schema: { type: string }
+      schema:
+        type: string
     StatusParam:
       name: status
       in: query
-      schema: { type: string }
-
+      schema:
+        type: string
   responses:
     NotFound:
       description: Resource not found
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Error:
       type: object
       properties:
-        message: { type: string }
-        code: { type: string }
-
+        message:
+          type: string
+        code:
+          type: string
     PaginationMeta:
       type: object
       properties:
-        page: { type: integer }
-        limit: { type: integer }
-        total: { type: integer }
-
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
     User:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        companyId: { type: string, format: uuid }
-        name: { type: string }
-        email: { type: string, format: email }
-        role: { type: string, enum: [admin, staff] }
-
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - admin
+          - staff
     UserInput:
       type: object
-      required: [name, email, role]
+      required:
+      - name
+      - email
+      - role
       properties:
-        name: { type: string }
-        email: { type: string, format: email }
-        password: { type: string, format: password }
-        role: { type: string, enum: [admin, staff] }
-
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+        role:
+          type: string
+          enum:
+          - admin
+          - staff
     Company:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        legalName: { type: string }
-        gstin: { type: string }
-        state: { type: string }
-        address: { type: string }
-
+        id:
+          type: string
+          format: uuid
+        legalName:
+          type: string
+        gstin:
+          type: string
+        state:
+          type: string
+        address:
+          type: string
     Customer:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        gstin: { type: string, nullable: true }
-        state: { type: string }
-        billingAddress: { type: string }
-
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        gstin:
+          type: string
+          nullable: true
+        state:
+          type: string
+        billingAddress:
+          type: string
+        credit_limit:
+          type: number
+          description: Maximum outstanding allowed. 0 = no limit.
+        opening_balance:
+          type: number
+          description: Outstanding balance at time of onboarding. Positive = owes
+            you money.
     CustomerInput:
       type: object
-      required: [name, state, billingAddress]
+      required:
+      - name
+      - state
+      - billingAddress
       properties:
-        name: { type: string }
-        gstin: { type: string, nullable: true }
-        state: { type: string }
-        billingAddress: { type: string }
-
+        name:
+          type: string
+        gstin:
+          type: string
+          nullable: true
+        state:
+          type: string
+        billingAddress:
+          type: string
     Vendor:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        gstin: { type: string }
-        state: { type: string }
-        bankDetails: { type: string }
-
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        gstin:
+          type: string
+        state:
+          type: string
+        bankDetails:
+          type: string
     VendorInput:
       type: object
-      required: [name, state]
+      required:
+      - name
+      - state
       properties:
-        name: { type: string }
-        gstin: { type: string }
-        state: { type: string }
-        bankDetails: { type: string }
-
+        name:
+          type: string
+        gstin:
+          type: string
+        state:
+          type: string
+        bankDetails:
+          type: string
     Product:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        sku: { type: string }
-        hsnSacCode: { type: string }
-        gstRate: { type: number }
-        costPrice: { type: number }
-        sellingPrice: { type: number }
-        barcode: { type: string }
-        reorderLevel: { type: integer }
-
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sku:
+          type: string
+        hsnSacCode:
+          type: string
+        gstRate:
+          type: number
+        costPrice:
+          type: number
+        sellingPrice:
+          type: number
+        barcode:
+          type: string
+        reorderLevel:
+          type: integer
     ProductInput:
       type: object
-      required: [name, sku, hsnSacCode, gstRate, sellingPrice]
+      required:
+      - name
+      - sku
+      - hsnSacCode
+      - gstRate
+      - sellingPrice
       properties:
-        name: { type: string }
-        sku: { type: string }
-        hsnSacCode: { type: string }
-        gstRate: { type: number }
-        costPrice: { type: number }
-        sellingPrice: { type: number }
-        reorderLevel: { type: integer }
-
+        name:
+          type: string
+        sku:
+          type: string
+        hsnSacCode:
+          type: string
+        gstRate:
+          type: number
+        costPrice:
+          type: number
+        sellingPrice:
+          type: number
+        reorderLevel:
+          type: integer
     LineItemInput:
       type: object
-      required: [productId, quantity, unitPrice]
+      required:
+      - productId
+      - quantity
+      - unitPrice
       properties:
-        productId: { type: string, format: uuid }
-        quantity: { type: number }
-        unitPrice: { type: number }
-
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+        unitPrice:
+          type: number
     Quotation:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        customerId: { type: string, format: uuid }
-        quoteDate: { type: string, format: date }
-        status: { type: string, enum: [draft, sent, accepted, converted, expired] }
-        totalAmount: { type: number }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        quoteDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - draft
+          - sent
+          - accepted
+          - converted
+          - expired
+        totalAmount:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
     QuotationInput:
       type: object
-      required: [customerId, items]
+      required:
+      - customerId
+      - items
       properties:
-        customerId: { type: string, format: uuid }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-
+        customerId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
     Invoice:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        customerId: { type: string, format: uuid }
-        quotationId: { type: string, format: uuid, nullable: true }
-        invoiceNumber: { type: string }
-        invoiceDate: { type: string, format: date }
-        status: { type: string, enum: [draft, finalized, paid, partially_paid, overdue] }
-        subtotal: { type: number }
-        cgst: { type: number }
-        sgst: { type: number }
-        igst: { type: number }
-        totalAmount: { type: number }
-        placeOfSupply: { type: string }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        quotationId:
+          type: string
+          format: uuid
+          nullable: true
+        invoiceNumber:
+          type: string
+        invoiceDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - draft
+          - finalized
+          - paid
+          - partially_paid
+          - overdue
+        subtotal:
+          type: number
+        cgst:
+          type: number
+        sgst:
+          type: number
+        igst:
+          type: number
+        totalAmount:
+          type: number
+        placeOfSupply:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
     InvoiceInput:
       type: object
-      required: [customerId, items]
+      required:
+      - customerId
+      - items
       properties:
-        customerId: { type: string, format: uuid }
-        quotationId: { type: string, format: uuid, nullable: true }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-        discount: { type: number }
-
+        customerId:
+          type: string
+          format: uuid
+        quotationId:
+          type: string
+          format: uuid
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
+        discount:
+          type: number
     PaymentInput:
       type: object
-      required: [amount, paymentDate, method]
+      required:
+      - amount
+      - paymentDate
+      - method
       properties:
-        amount: { type: number }
-        paymentDate: { type: string, format: date }
-        method: { type: string, enum: [cash, bank_transfer, upi, cheque, other] }
-
+        amount:
+          type: number
+        paymentDate:
+          type: string
+          format: date
+        method:
+          type: string
+          enum:
+          - cash
+          - bank_transfer
+          - upi
+          - cheque
+          - other
     PurchaseOrder:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        vendorId: { type: string, format: uuid }
-        poNumber: { type: string }
-        poDate: { type: string, format: date }
-        status: { type: string, enum: [draft, sent, partially_received, received] }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-
+        id:
+          type: string
+          format: uuid
+        vendorId:
+          type: string
+          format: uuid
+        poNumber:
+          type: string
+        poDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - draft
+          - sent
+          - partially_received
+          - received
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
     PurchaseOrderInput:
       type: object
-      required: [vendorId, items]
+      required:
+      - vendorId
+      - items
       properties:
-        vendorId: { type: string, format: uuid }
-        items: { type: array, items: { $ref: '#/components/schemas/LineItemInput' } }
-
+        vendorId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
     Expense:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        vendorId: { type: string, format: uuid, nullable: true }
-        category: { type: string }
-        expenseDate: { type: string, format: date }
-        amount: { type: number }
-        receiptUrl: { type: string, nullable: true }
-
+        id:
+          type: string
+          format: uuid
+        vendorId:
+          type: string
+          format: uuid
+          nullable: true
+        category:
+          type: string
+        expenseDate:
+          type: string
+          format: date
+        amount:
+          type: number
+        receiptUrl:
+          type: string
+          nullable: true
     ExpenseInput:
       type: object
-      required: [category, expenseDate, amount]
+      required:
+      - category
+      - expenseDate
+      - amount
       properties:
-        vendorId: { type: string, format: uuid, nullable: true }
-        category: { type: string }
-        expenseDate: { type: string, format: date }
-        amount: { type: number }
-
+        vendorId:
+          type: string
+          format: uuid
+          nullable: true
+        category:
+          type: string
+        expenseDate:
+          type: string
+          format: date
+        amount:
+          type: number
     EwayBill:
       type: object
       properties:
-        id: { type: string, format: uuid }
-        invoiceId: { type: string, format: uuid }
-        ewbNumber: { type: string }
-        generatedDate: { type: string, format: date }
-        status: { type: string, enum: [pending, generated, cancelled, expired] }
+        id:
+          type: string
+          format: uuid
+        invoiceId:
+          type: string
+          format: uuid
+        ewbNumber:
+          type: string
+        generatedDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - pending
+          - generated
+          - cancelled
+          - expired
+    UserCompany:
+      type: object
+      properties:
+        company_id:
+          type: string
+          format: uuid
+        company_name:
+          type: string
+        gstin:
+          type: string
+        role:
+          type: string
+          enum:
+          - admin
+          - staff
+        is_default:
+          type: boolean
+    InvoiceReturnInput:
+      type: object
+      required:
+      - items
+      - return_type
+      properties:
+        return_type:
+          type: string
+          enum:
+          - saleable
+          - defective
+          description: saleable = goes back to stock. defective = written off, does
+            not return to stock.
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - invoice_item_id
+            - quantity_returned
+            properties:
+              invoice_item_id:
+                type: string
+                format: uuid
+              quantity_returned:
+                type: number
+              reason:
+                type: string
+        credit_action:
+          type: string
+          enum:
+          - credit_note
+          - refund
+          description: credit_note = raise credit note on Khata. refund = direct payment
+            out.
+    InvoiceReturn:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        return_type:
+          type: string
+          enum:
+          - saleable
+          - defective
+        credit_note_id:
+          type: string
+          format: uuid
+          nullable: true
+        total_return_value:
+          type: number
+        items:
+          type: array
+          items:
+            type: object
+    CreditNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        credit_note_number:
+          type: string
+        customer_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+          nullable: true
+        invoice_return_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          enum:
+          - return
+          - overpayment
+          - price_adjustment
+          - goodwill
+          - other
+        status:
+          type: string
+          enum:
+          - open
+          - partially_applied
+          - fully_applied
+        total_amount:
+          type: number
+        applied_amount:
+          type: number
+        balance_amount:
+          type: number
+        cgst:
+          type: number
+        sgst:
+          type: number
+        igst:
+          type: number
+        items:
+          type: array
+          items:
+            type: object
+    CreditNoteInput:
+      type: object
+      required:
+      - customer_id
+      - reason
+      - items
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          enum:
+          - return
+          - overpayment
+          - price_adjustment
+          - goodwill
+          - other
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
+    DebitNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        debit_note_number:
+          type: string
+        customer_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          enum:
+          - price_difference
+          - freight
+          - penalty
+          - other
+        total_amount:
+          type: number
+        cgst:
+          type: number
+        sgst:
+          type: number
+        igst:
+          type: number
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+    DebitNoteInput:
+      type: object
+      required:
+      - customer_id
+      - reason
+      - items
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          enum:
+          - price_difference
+          - freight
+          - penalty
+          - other
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItemInput'
+    KhataEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        entry_type:
+          type: string
+          enum:
+          - invoice
+          - payment
+          - credit_note
+          - debit_note
+          - opening_balance
+          - adjustment
+        reference_id:
+          type: string
+          format: uuid
+          description: ID of the source document (invoice, payment, credit note, etc.)
+        reference_number:
+          type: string
+          description: Human-readable document number e.g. INV-001, CN-003
+        amount:
+          type: number
+          description: Positive = debit (customer owes). Negative = credit (balance
+            in customer favour).
+        running_balance:
+          type: number
+          description: Cumulative balance after this entry
+        entry_date:
+          type: string
+          format: date
+        notes:
+          type: string
+          nullable: true
