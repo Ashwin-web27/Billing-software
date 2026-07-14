@@ -216,3 +216,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ========================
+# Node.js / Frontend
+# ========================
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# ========================
+# Project-specific
+# ========================
+backend_logs.txt
+uploads/
+backups/
