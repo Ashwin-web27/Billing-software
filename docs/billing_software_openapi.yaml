@@ -1670,6 +1670,110 @@ paths:
       responses:
         '200':
           description: Khata summary
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Register a new business — creates the company, the first admin user,
+        and their membership in one atomic transaction. Account is unverified until
+        OTP confirmation.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Company and admin user created (unverified). OTP sent to email.
+            No session issued yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterPendingResponse'
+        '409':
+          description: Email already registered — DUPLICATE error code
+        '400':
+          description: Validation error — VALIDATION_ERROR
+  /auth/verify-email:
+    post:
+      tags:
+      - Auth
+      summary: Confirm the OTP sent at registration. Issues the JWT and activates
+        the account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - user_id
+              - otp
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+                otp:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+      responses:
+        '200':
+          description: Email verified. Access token set as httpOnly cookie. User and
+            company returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          description: INVALID_OTP or OTP_EXPIRED
+  /auth/resend-otp:
+    post:
+      tags:
+      - Auth
+      summary: Resend a fresh OTP if the user did not receive it or it expired. Rate
+        limited to 1 per 60 seconds per user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - user_id
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: New OTP sent
+        '429':
+          description: RATE_LIMITED
+  /companies:
+    post:
+      tags:
+      - Account Switching
+      summary: Add a new company to an already-logged-in user (multi-account case)
+        — the user becomes admin of this new company
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCompanyInput'
+      responses:
+        '201':
+          description: New company created. User added as admin. Client should call
+            switch-company to activate it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserCompany'
 components:
   securitySchemes:
     bearerAuth:
@@ -1736,7 +1840,7 @@ components:
         id:
           type: string
           format: uuid
-        companyId:
+        company_id:
           type: string
           format: uuid
         name:
@@ -1749,6 +1853,10 @@ components:
           enum:
           - admin
           - staff
+        email_verified:
+          type: boolean
+          description: False until OTP verification completed. No JWT issued for unverified
+            users.
     UserInput:
       type: object
       required:
@@ -1775,7 +1883,7 @@ components:
         id:
           type: string
           format: uuid
-        legalName:
+        legal_name:
           type: string
         gstin:
           type: string
@@ -1796,7 +1904,7 @@ components:
           nullable: true
         state:
           type: string
-        billingAddress:
+        billing_address:
           type: string
         credit_limit:
           type: number
@@ -1810,7 +1918,7 @@ components:
       required:
       - name
       - state
-      - billingAddress
+      - billing_address
       properties:
         name:
           type: string
@@ -1819,7 +1927,7 @@ components:
           nullable: true
         state:
           type: string
-        billingAddress:
+        billing_address:
           type: string
     Vendor:
       type: object
@@ -1833,7 +1941,7 @@ components:
           type: string
         state:
           type: string
-        bankDetails:
+        bank_details:
           type: string
     VendorInput:
       type: object
@@ -1847,7 +1955,7 @@ components:
           type: string
         state:
           type: string
-        bankDetails:
+        bank_details:
           type: string
     Product:
       type: object
@@ -1859,54 +1967,54 @@ components:
           type: string
         sku:
           type: string
-        hsnSacCode:
+        hsn_sac_code:
           type: string
-        gstRate:
+        gst_rate:
           type: number
-        costPrice:
+        cost_price:
           type: number
-        sellingPrice:
+        selling_price:
           type: number
         barcode:
           type: string
-        reorderLevel:
+        reorder_level:
           type: integer
     ProductInput:
       type: object
       required:
       - name
       - sku
-      - hsnSacCode
-      - gstRate
-      - sellingPrice
+      - hsn_sac_code
+      - gst_rate
+      - selling_price
       properties:
         name:
           type: string
         sku:
           type: string
-        hsnSacCode:
+        hsn_sac_code:
           type: string
-        gstRate:
+        gst_rate:
           type: number
-        costPrice:
+        cost_price:
           type: number
-        sellingPrice:
+        selling_price:
           type: number
-        reorderLevel:
+        reorder_level:
           type: integer
     LineItemInput:
       type: object
       required:
-      - productId
+      - product_id
       - quantity
-      - unitPrice
+      - unit_price
       properties:
-        productId:
+        product_id:
           type: string
           format: uuid
         quantity:
           type: number
-        unitPrice:
+        unit_price:
           type: number
     Quotation:
       type: object
@@ -1914,10 +2022,10 @@ components:
         id:
           type: string
           format: uuid
-        customerId:
+        customer_id:
           type: string
           format: uuid
-        quoteDate:
+        quote_date:
           type: string
           format: date
         status:
@@ -1928,7 +2036,7 @@ components:
           - accepted
           - converted
           - expired
-        totalAmount:
+        total_amount:
           type: number
         items:
           type: array
@@ -1937,10 +2045,10 @@ components:
     QuotationInput:
       type: object
       required:
-      - customerId
+      - customer_id
       - items
       properties:
-        customerId:
+        customer_id:
           type: string
           format: uuid
         items:
@@ -1953,16 +2061,16 @@ components:
         id:
           type: string
           format: uuid
-        customerId:
+        customer_id:
           type: string
           format: uuid
-        quotationId:
+        quotation_id:
           type: string
           format: uuid
           nullable: true
-        invoiceNumber:
+        invoice_number:
           type: string
-        invoiceDate:
+        invoice_date:
           type: string
           format: date
         status:
@@ -1981,9 +2089,9 @@ components:
           type: number
         igst:
           type: number
-        totalAmount:
+        total_amount:
           type: number
-        placeOfSupply:
+        place_of_supply:
           type: string
         items:
           type: array
@@ -1992,13 +2100,13 @@ components:
     InvoiceInput:
       type: object
       required:
-      - customerId
+      - customer_id
       - items
       properties:
-        customerId:
+        customer_id:
           type: string
           format: uuid
-        quotationId:
+        quotation_id:
           type: string
           format: uuid
           nullable: true
@@ -2012,12 +2120,12 @@ components:
       type: object
       required:
       - amount
-      - paymentDate
+      - payment_date
       - method
       properties:
         amount:
           type: number
-        paymentDate:
+        payment_date:
           type: string
           format: date
         method:
@@ -2034,12 +2142,12 @@ components:
         id:
           type: string
           format: uuid
-        vendorId:
+        vendor_id:
           type: string
           format: uuid
-        poNumber:
+        po_number:
           type: string
-        poDate:
+        po_date:
           type: string
           format: date
         status:
@@ -2056,10 +2164,10 @@ components:
     PurchaseOrderInput:
       type: object
       required:
-      - vendorId
+      - vendor_id
       - items
       properties:
-        vendorId:
+        vendor_id:
           type: string
           format: uuid
         items:
@@ -2072,34 +2180,34 @@ components:
         id:
           type: string
           format: uuid
-        vendorId:
+        vendor_id:
           type: string
           format: uuid
           nullable: true
         category:
           type: string
-        expenseDate:
+        expense_date:
           type: string
           format: date
         amount:
           type: number
-        receiptUrl:
+        receipt_url:
           type: string
           nullable: true
     ExpenseInput:
       type: object
       required:
       - category
-      - expenseDate
+      - expense_date
       - amount
       properties:
-        vendorId:
+        vendor_id:
           type: string
           format: uuid
           nullable: true
         category:
           type: string
-        expenseDate:
+        expense_date:
           type: string
           format: date
         amount:
@@ -2110,12 +2218,12 @@ components:
         id:
           type: string
           format: uuid
-        invoiceId:
+        invoice_id:
           type: string
           format: uuid
-        ewbNumber:
+        ewb_number:
           type: string
-        generatedDate:
+        generated_date:
           type: string
           format: date
         status:
@@ -2374,3 +2482,70 @@ components:
         notes:
           type: string
           nullable: true
+    RegisterInput:
+      type: object
+      required:
+      - owner_name
+      - email
+      - password
+      - company_name
+      - company_state
+      properties:
+        owner_name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+        phone:
+          type: string
+          nullable: true
+        company_name:
+          type: string
+        company_gstin:
+          type: string
+          nullable: true
+        company_state:
+          type: string
+    RegisterPendingResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Verification code sent
+        user_id:
+          type: string
+          format: uuid
+        email_masked:
+          type: string
+          example: r***@ravienterprises.in
+        expires_in_seconds:
+          type: integer
+          example: 600
+    RegisterResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        company:
+          $ref: '#/components/schemas/Company'
+        role:
+          type: string
+          enum:
+          - admin
+    CreateCompanyInput:
+      type: object
+      required:
+      - company_name
+      - company_state
+      properties:
+        company_name:
+          type: string
+        company_gstin:
+          type: string
+          nullable: true
+        company_state:
+          type: string
