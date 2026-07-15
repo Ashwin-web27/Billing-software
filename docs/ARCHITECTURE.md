@@ -536,6 +536,63 @@ Never log: passwords, JWT tokens, API keys, full financial request bodies.
 - Migration files committed alongside the code that requires them
 - Runs automatically on deploy: `alembic upgrade head`
 
+### Indexes & constraints — mandatory, not optional
+
+RLS filters **every single query** by `company_id`. Without an index on that column, every query on a growing table becomes a full table scan the moment real data volume shows up — this isn't a "later" optimization, it must ship with the initial migration.
+
+```sql
+-- 1. company_id index on every RLS-scoped table (repeat for all ~20 tables)
+CREATE INDEX idx_customers_company        ON customers(company_id);
+CREATE INDEX idx_products_company         ON products(company_id);
+CREATE INDEX idx_invoices_company         ON invoices(company_id);
+CREATE INDEX idx_purchase_orders_company  ON purchase_orders(company_id);
+CREATE INDEX idx_stock_ledger_company     ON stock_ledger(company_id);
+CREATE INDEX idx_khata_entries_company    ON khata_entries(company_id);
+-- ... same pattern for every table that has a company_id column
+
+-- 2. users.email — every login does a lookup by email; must be unique + indexed
+ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE (email);
+
+-- 3. user_companies — the composite UNIQUE(user_id, company_id) already prevents
+--    duplicate memberships, but it does NOT make single-column lookups fast.
+--    Both directions are queried constantly:
+CREATE INDEX idx_user_companies_user    ON user_companies(user_id);     -- "which companies does this user belong to?" (login, switcher)
+CREATE INDEX idx_user_companies_company ON user_companies(company_id); -- "which users belong to this company?" (admin's user management screen)
+
+-- 4. Only one default company per user — enforce at the DB level, not just in application code
+CREATE UNIQUE INDEX uq_one_default_company_per_user
+  ON user_companies(user_id) WHERE is_default = true;
+
+-- 5. Common query-pattern composite indexes
+CREATE INDEX idx_invoices_customer_status   ON invoices(customer_id, status);           -- receivables / Khata screens
+CREATE INDEX idx_invoices_company_status    ON invoices(company_id, status);            -- dashboard overdue count
+CREATE INDEX idx_stock_ledger_product       ON stock_ledger(product_id, company_id);    -- current_stock view performance
+CREATE INDEX idx_khata_entries_customer     ON khata_entries(customer_id, entry_date);  -- account statement generation
+
+-- 6. Soft-delete pattern — most queries filter deleted_at IS NULL; a partial index
+--    keeps that filter cheap instead of scanning deleted rows too
+CREATE INDEX idx_invoices_active ON invoices(company_id) WHERE deleted_at IS NULL;
+-- repeat for other frequently-queried soft-deletable tables (customers, products, purchase_orders)
+```
+
+**Foreign key `ON DELETE` behavior** — decide explicitly per relationship, don't leave it as DB default (which is `NO ACTION` / effectively blocks deletes):
+```sql
+-- A company should never be hard-deleted in Phase 1 (soft delete only), so most FKs
+-- pointing to company_id can safely use RESTRICT — this is a safety net, not the
+-- primary defense (soft delete is).
+ALTER TABLE invoices ADD CONSTRAINT fk_invoices_company
+  FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT;
+
+-- user_companies rows SHOULD cascade if a user or company is hard-deleted
+-- (there's genuinely nothing to keep a membership row for once either side is gone)
+ALTER TABLE user_companies ADD CONSTRAINT fk_user_companies_user
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE user_companies ADD CONSTRAINT fk_user_companies_company
+  FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
+```
+
+**Rule for developers:** any new table with a `company_id` column ships its `CREATE INDEX ON (company_id)` in the *same* Alembic migration that creates the table — not as a follow-up. Code review should reject a migration that adds a `company_id` FK without the matching index.
+
 ### Stock ledger
 Never store `current_stock` as a mutable column. Always derive it:
 ```sql
