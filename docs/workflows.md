@@ -30,6 +30,77 @@ This document defines every business workflow, state machine, edge case, and bus
 
 ## 1. Auth & Multi-Account Switching
 
+### 1.0 Registration — new business signup
+
+```
+Visitor fills registration form:
+  owner_name, email, password, phone (optional),
+  company_name, company_gstin (optional), company_state
+        ↓
+POST /auth/register (no auth required — public endpoint)
+        ↓
+Email already exists in USERS table?
+  → Yes → 409 DUPLICATE — "An account with this email already exists."
+  → No  → proceed
+        ↓
+Single atomic DB transaction:
+  1. Create COMPANY row (name, gstin, state)
+  2. Create USER row (name, email, password_hash, email_verified=false)
+  3. Create USER_COMPANIES row (user_id, company_id, role='admin', is_default=true)
+        ↓
+  If any step fails → roll back all three. Never leave an orphaned
+  company with no user, or a user with no company.
+        ↓
+Generate 6-digit OTP → store hashed, with 10-minute expiry, against user_id
+Send OTP via email (queued via Celery)
+        ↓
+Return 201 — NO JWT issued yet, NO cookie set
+  { message: "Verification code sent", user_id, email_masked, expires_in_seconds: 600 }
+        ↓
+Client shows OTP entry screen
+        ↓
+POST /auth/verify-email { user_id, otp }
+        ↓
+OTP matches and not expired?
+  → No  → 400 INVALID_OTP (or OTP_EXPIRED if past 10 min — client shows "Resend code")
+  → Yes → mark user.email_verified = true
+          ↓
+        Issue JWT { user_id, company_id, role: 'admin' }
+        Set as httpOnly cookie (web) — same mechanism as login
+        Return 200 with { user, company, role }
+        ↓
+        Client redirects to Dashboard
+```
+
+**Resend flow:** `POST /auth/resend-otp { user_id }` — rate limited to 1 request per 60 seconds per user. Generates a new OTP and invalidates the previous one.
+
+**Business rules**
+- Registration always creates exactly one company per submission and makes the registering person its `admin`. This does not limit a person to one company for life — see §1.0.1 below for adding more.
+- `company_gstin` is optional at signup — a business can onboard before their GST registration is finalized and add it later. `company_state` is NOT optional — it drives CGST/SGST vs IGST logic from the very first invoice.
+- **Email verification is mandatory before first login.** No JWT is issued until the OTP is confirmed — this closes off fake/typo email signups and ensures invoice/payment-reminder delivery has a working contact from day one.
+- Abandoned unverified signups (company + user rows exist but never verified) are purged by a scheduled job after 7 days.
+- Password minimum 8 characters, hashed with bcrypt. OTP is also hashed at rest — never stored or logged in plaintext.
+
+### 1.0.1 Adding a second business (existing logged-in user)
+
+Different flow from registration — for a person who already has a verified account and wants to add another business.
+
+```
+Logged-in user clicks "Add another business" (from company switcher menu)
+        ↓
+POST /companies (requires valid JWT — NOT a public endpoint)
+  { company_name, company_gstin, company_state }
+        ↓
+Create COMPANY row
+Create USER_COMPANIES row (existing user_id, new company_id, role='admin', is_default=false)
+        ↓
+Return updated company list
+        ↓
+Client calls POST /auth/switch-company to activate the new company
+```
+
+**Business rule:** The person is always `admin` of any company they personally create, whether their first (via `/auth/register`) or a later one (via `/companies`). Being invited as `staff` into someone else's company is a separate flow (Phase 2 — team invites).
+
 ### 1.1 Login flow
 
 ```
