@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.auth.schemas import (
     CompanyListResponse,
+    CreateCompanyRequest,
     LoginRequest,
     LoginResponse,
     RefreshTokenRequest,
@@ -14,6 +15,7 @@ from app.modules.auth.schemas import (
     ResendOtpResponse,
     SwitchCompanyRequest,
     SwitchCompanyResponse,
+    UserCompanyResponse,
     VerifyEmailRequest,
     VerifyEmailResponse,
 )
@@ -22,6 +24,7 @@ from app.modules.auth.service import (
     AuthService,
     AuthenticationError,
     CompanyAccessDeniedError,
+    CompanyAlreadyExistsError,
     EmailNotVerifiedError,
     InvalidOtpError,
     OtpCooldownError,
@@ -34,6 +37,7 @@ from app.shared.middleware.rate_limiter import LoginRateLimiter, RateLimitExceed
 
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+company_router = APIRouter(prefix="/companies", tags=["Account Switching"])
 
 
 def auth_error() -> HTTPException:
@@ -60,6 +64,11 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> Registe
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "DUPLICATE", "message": "An account with this email already exists."},
+        ) from exc
+    except CompanyAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE", "message": "A company with this GSTIN already exists."},
         ) from exc
 
 
@@ -181,6 +190,29 @@ def logout(current_user: CurrentUser, db: Session = Depends(get_db)) -> Response
 @router.get("/companies", response_model=CompanyListResponse)
 def list_companies(current_user: CurrentUser, db: Session = Depends(get_db)) -> CompanyListResponse:
     return CompanyListResponse(data=AuthService(db).list_companies(current_user.user_id))
+
+
+@company_router.post("", response_model=UserCompanyResponse, status_code=status.HTTP_201_CREATED)
+def create_company(
+    payload: CreateCompanyRequest,
+    current_user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> UserCompanyResponse:
+    try:
+        company = AuthService(db).create_company(
+            current_user=current_user,
+            company_name=payload.company_name,
+            company_gstin=payload.company_gstin,
+            company_state=payload.company_state,
+        )
+    except CompanyAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE", "message": "A company with this GSTIN already exists."},
+        ) from exc
+    # No access token is issued here. The client explicitly switches to the
+    # new company, preserving the active company until it makes that choice.
+    return company
 
 
 @router.post("/switch-company", response_model=SwitchCompanyResponse, response_model_by_alias=True)

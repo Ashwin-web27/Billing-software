@@ -37,6 +37,10 @@ class UserAlreadyExistsError(Exception):
     """A user with the supplied email already exists."""
 
 
+class CompanyAlreadyExistsError(Exception):
+    """A company with the supplied GSTIN already exists."""
+
+
 class AuthenticationError(Exception):
     """Credentials, token, or account status is invalid."""
 
@@ -192,6 +196,8 @@ class AuthService:
     def register(self, request: RegisterRequest) -> RegisterResponse:
         if self.repository.get_user_by_email(request.email.lower()):
             raise UserAlreadyExistsError()
+        if request.company_gstin and self.repository.get_company_by_gstin(request.company_gstin):
+            raise CompanyAlreadyExistsError()
 
         otp = self._generate_otp()
 
@@ -203,6 +209,7 @@ class AuthService:
         user = User(
             full_name=request.owner_name,
             email=request.email.lower(),
+            phone=request.phone,
             password_hash=self.hash_password(request.password),
         )
 
@@ -240,10 +247,35 @@ class AuthService:
             expires_in_seconds=int(OTP_EXPIRY.total_seconds()),
         )
 
+    def create_company(
+        self, *, current_user: AuthenticatedUser, company_name: str, company_gstin: str | None, company_state: str
+    ) -> UserCompanyResponse:
+        """Create an additional business for the current verified user."""
+        if company_gstin and self.repository.get_company_by_gstin(company_gstin):
+            raise CompanyAlreadyExistsError()
+
+        try:
+            company = self.repository.create_company(
+                Company(name=company_name, gstin=company_gstin, state=company_state)
+            )
+            membership = self.repository.create_user_company(
+                UserCompany(
+                    user_id=current_user.user_id,
+                    company_id=company.id,
+                    role=UserRole.ADMIN,
+                    is_default=False,
+                )
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return self.serialize_membership(membership, company)
+
     def verify_email(self, *, user_id: UUID, otp: str) -> tuple[User, UserCompany, Company, str, str]:
         user = self.repository.get_user_by_id(user_id)
         if not user:
-            raise AuthenticationError()
+            raise VerificationNotFoundError()
 
         verification = self.repository.get_email_verification(user_id, VerificationPurpose.REGISTER)
         if not verification:

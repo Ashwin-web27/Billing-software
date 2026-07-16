@@ -22,6 +22,9 @@ class AuthRepository:
         stmt = select(User).where(User.email == email)
         return self.db.scalar(stmt)
 
+    def get_company_by_gstin(self, gstin: str) -> Company | None:
+        return self.db.scalar(select(Company).where(Company.gstin == gstin))
+
     # ------------------------------------------------------------------
     # Registration
     # ------------------------------------------------------------------

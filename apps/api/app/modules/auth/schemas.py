@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 # -------------------------------------------------------------------------
@@ -16,14 +16,24 @@ class APIModel(BaseModel):
 # -------------------------------------------------------------------------
 
 class RegisterRequest(BaseModel):
-    owner_name: str
+    owner_name: str = Field(min_length=2, max_length=200)
     email: EmailStr
     password: str = Field(min_length=8)
-    phone: str | None = None
+    phone: str | None = Field(default=None, max_length=30)
 
-    company_name: str
+    company_name: str = Field(min_length=2, max_length=255)
     company_gstin: str | None = Field(default=None, max_length=15)
-    company_state: str
+    company_state: str = Field(min_length=2, max_length=100)
+
+    @field_validator("owner_name", "company_name", "company_state", mode="before")
+    @classmethod
+    def trim_required_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("phone", "company_gstin", mode="before")
+    @classmethod
+    def trim_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if value else None
 
 
 class RegisterResponse(APIModel):
@@ -127,3 +137,19 @@ class SwitchCompanyResponse(APIModel):
 
 class CompanyListResponse(BaseModel):
     data: list[UserCompanyResponse]
+
+
+class CreateCompanyRequest(BaseModel):
+    company_name: str = Field(min_length=2, max_length=255)
+    company_gstin: str | None = Field(default=None, max_length=15)
+    company_state: str = Field(min_length=2, max_length=100)
+
+    @field_validator("company_name", "company_state", mode="before")
+    @classmethod
+    def trim_required_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("company_gstin", mode="before")
+    @classmethod
+    def trim_gstin(cls, value: str | None) -> str | None:
+        return value.strip() or None if value else None
