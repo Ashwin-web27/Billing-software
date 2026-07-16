@@ -10,6 +10,7 @@ redis==6.4.0
 
 pydantic==2.11.7
 pydantic-settings==2.10.1
+email-validator==2.2.0
 
 python-jose[cryptography]==3.5.0
 passlib[bcrypt]==1.7.4
@@ -21,3 +22,5 @@ structlog==25.4.0
 
 pytest==8.4.1
 httpx==0.28.1
+
+uuid6==2025.0.1

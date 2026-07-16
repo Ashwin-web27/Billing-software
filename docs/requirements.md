@@ -4,7 +4,7 @@
 **Prepared for:** Client
 **Region:** Maharashtra, India
 **Date:** 30 June 2026
-**Revision:** v3 — replaces "multi-firm under one login" with simpler multi-account support (§3.14); adds Cross-Module Workflows (§8)
+**Revision:** v4 — supports one user login with access to multiple companies (§3.14); adds Cross-Module Workflows (§8)
 
 ---
 
@@ -25,7 +25,7 @@
    - [3.11 Reporting (Minimal)](#311-reporting-minimal)
    - [3.12 Admin & Access](#312-admin--access)
    - [3.13 Credit Ledger / Khata Management (Must-Have)](#313-credit-ledger--khata-management-must-have)
-   - [3.14 Multi-Account Support (Must-Have)](#314-multi-account-support-must-have)
+   - [3.14 Multi-Company Access (Must-Have)](#314-multi-company-access-must-have)
    - [3.15 Localization Readiness (Engineering Requirement, Not a Phase 1 UI Feature)](#315-localization-readiness-engineering-requirement-not-a-phase-1-ui-feature)
 4. [Explicitly Out of Scope for Phase 1](#4-explicitly-out-of-scope-for-phase-1)
 5. [Anticipated Beyond Phase 1 — Context Only](#5-anticipated-beyond-phase-1--context-only)
@@ -36,13 +36,13 @@
    - [8.2 New Purchase (End-to-End)](#82-new-purchase-end-to-end)
    - [8.3 Return / Exchange](#83-return--exchange)
    - [8.4 Business / Customer Onboarding](#84-business--customer-onboarding)
-   - [8.5 Account Switching](#85-account-switching)
+   - [8.5 Company Switching](#85-company-switching)
 
 ---
 
 ## 1. Project Overview
 
-This document outlines the scope for Phase 1 of the billing and inventory management software, based on requirements shared by the client. The system will support sales invoicing, purchase invoicing, inventory and barcode management, expense tracking, GST compliance, e-way bill generation, quotations, WhatsApp-based invoice delivery, **credit ledger (khata) tracking, and multi-account support for owners running more than one business.**
+This document outlines the scope for Phase 1 of the billing and inventory management software, based on requirements shared by the client. The system will support sales invoicing, purchase invoicing, inventory and barcode management, expense tracking, GST compliance, e-way bill generation, quotations, WhatsApp-based invoice delivery, **credit ledger (khata) tracking, and multi-company access under one user login.**
 
 ---
 
@@ -61,7 +61,7 @@ This document outlines the scope for Phase 1 of the billing and inventory manage
 | Customers | Name, contact, billing/shipping address, GSTIN (optional for B2C), state (for CGST/SGST vs IGST logic), credit terms, credit limit (see §3.13). |
 | Vendors/Suppliers | Name, contact, address, GSTIN, state, bank details. |
 | Products/Services | Name, SKU, HSN/SAC code, GST rate, cost price, selling price, unit of measure, opening stock, reorder level. |
-| Company Profile | Business name, GSTIN, registered address, logo, bank details for invoice footer. One per account — a business owner running more than one business uses a separate account per business (see §3.14), not multiple company profiles inside one account. |
+| Company Profile | Business name, GSTIN, registered address, logo, bank details for invoice footer. Each company has its own profile. One user can access multiple company profiles through the same login (see §3.14); company data is never shared between them. |
 | Tax Configuration | Admin-editable GST rate table — 5% / 18% / 40% / exempt (current GST 2.0 structure, effective September 2025), plus 3% / 0.25% niche rates for precious metals & gemstones. Editable without code changes; rate slabs change periodically at GST Council level and must never be hardcoded (see architecture.md §7). |
 
 ---
@@ -179,8 +179,8 @@ This document outlines the scope for Phase 1 of the billing and inventory manage
 | Feature | Details |
 |---|---|
 | Authentication | Secure login for all users. |
-| Role-Based Access Control (RBAC) | Admin and staff roles with permission-based access to modules (as requested by client). RBAC applies within a single account/business — see §3.14 for how a second business is handled. |
-| Multiple Businesses | Not handled via multi-firm login. An owner running more than one business simply uses a separate account per business (see §3.14). |
+| Role-Based Access Control (RBAC) | Admin and staff roles with permission-based access to modules (as requested by client). A user's role is assigned per company, so the same person may be an admin in one company and staff in another. |
+| Multiple Businesses | A single user login can belong to one or more companies. The user selects an active company after login or switches company while signed in; all data and permissions are scoped to that selected company (see §3.14). |
 
 ---
 
@@ -202,18 +202,19 @@ Informal credit ("udhar") is central to how retail relationships work in this ma
 
 ---
 
-### 3.14 Multi-Account Support (Must-Have)
+### 3.14 Multi-Company Access (Must-Have)
 
-Business owners in this market commonly operate more than one business. Rather than building a "multiple firms under one login" model — which requires a new user-to-company relationship, per-request active-firm context, and per-firm RBAC evaluation — **each business is simply a separate account.** This reuses the multi-tenant isolation already built into the core product for keeping any two unrelated customers apart (see architecture.md §4), with no new backend model required.
+Business owners in this market commonly operate more than one business. **One user login must be able to access multiple companies** without maintaining separate credentials. The system will maintain a user-to-company membership relationship, an active-company context for each session, and role-based access evaluated for the active company. Each company's operational and financial data remains fully isolated from every other company (see architecture.md §§4–5).
 
 | Feature | Details |
 |---|---|
-| One Account = One Business | Each account maps to exactly one company profile, GSTIN, invoice numbering series, and set of master data — the same isolation any two unrelated customers of the product already get from each other. |
-| Account Switcher (App-Side) | The mobile/web app lets an owner store credentials for more than one account and switch which one is active — the same pattern as adding a second inbox in an email app. Switching is a local, client-side action; the backend has no concept of "the same person owns both." |
-| Phone Number Reuse | Login is OTP-based per phone number. Needs confirmation (see §6) on whether the same phone number can be used to create a second, independent account — if not currently supported, this is a small auth-flow change, not a backend redesign. |
-| Staff Access | Simpler than a multi-firm model: a staff member simply has no login for a business they shouldn't access, rather than needing per-business permission logic layered inside one login. |
+| One Company = One Data Boundary | Each company has its own profile, GSTIN, invoice numbering series, master data, inventory, invoices, ledger, and reports. Records are always scoped to the active company's `company_id`. |
+| User-to-Company Membership | A user can belong to one or more companies through a membership record. The first company created by a user makes that user an admin; further companies may be created by that user or the user may be invited to an existing company. |
+| Company Switcher | After login, the app lists the companies available to the user. If there is one company, it is selected automatically; if there are multiple, the user selects one. The user can switch active company without logging out. The backend validates membership and issues a new company-scoped session/token. |
+| Per-Company RBAC | Roles are assigned per membership, not globally. For example, one person can be an admin of their own business and staff in a partner's business. Permissions are evaluated only for the active company. |
+| Phone Number / Login Reuse | One verified phone number/login identifies one user and may be associated with multiple companies. Creating or joining another company must not require a separate login. |
 
-**Deliberately not built in Phase 1:** a consolidated "all my businesses" dashboard. Since each account is fully independent, that view would require a separate aggregation layer authenticating into multiple accounts on the owner's behalf — a distinct future project, not a natural extension of this design. Tracked in §5 if ever prioritized.
+**Deliberately not built in Phase 1:** a consolidated "all my businesses" dashboard combining totals across companies. Company switching is included, but cross-company reporting and aggregation are a separate future feature. Tracked in §5 if ever prioritized.
 
 ---
 
@@ -244,7 +245,7 @@ The client has confirmed **English-only UI for Phase 1** — Marathi/Hindi trans
 - **UPI QR code generation on invoices** — payments can still be recorded manually as cash/UPI/bank per §3.3; an auto-generated dynamic UPI QR on the invoice itself is deferred.
 - **Composition scheme billing mode** — the system assumes the regular GST scheme throughout Phase 1 (§3.8). If the client is actually on composition scheme, this needs to be raised **before** invoicing is built, not treated as a later toggle — see Open Items §6.
 - **Marathi/Hindi UI translation** — English-only ships in Phase 1. The codebase itself must still be built i18n-ready per §3.15; this exclusion is about translated content, not about how the code is written.
-- **Consolidated cross-account dashboard** — see §3.14. A single "all my businesses" view is a distinct future project, not part of multi-account support.
+- **Consolidated cross-company dashboard** — see §3.14. A single "all my businesses" view combining data across companies is a distinct future project, not part of company switching.
 
 ---
 
@@ -259,7 +260,7 @@ Nothing in this section is being built now. It's included so that Phase 1 data-m
 - UPI QR generation and payment gateway links
 - Automated overdue-balance payment reminders (built on top of the khata ledger in §3.13)
 - Marathi/Hindi UI translation (content only — the i18n scaffolding is being built now, per §3.15)
-- Consolidated "all my businesses" dashboard across multiple accounts (§3.14)
+- Consolidated "all my businesses" dashboard across multiple companies (§3.14)
 
 ---
 
@@ -267,8 +268,8 @@ Nothing in this section is being built now. It's included so that Phase 1 data-m
 
 - **Confirm the client is on the regular GST scheme, not composition scheme** — this affects the invoice format itself, not just a feature toggle (§3.8, §4).
 - Khata credit limit behavior: should exceeding a customer's limit **block** the new invoice, or only **warn** the counter staff and allow override?
-- Whether the same phone number can be used to create more than one independent account, for owners who want to keep separate businesses under separate accounts (§3.14).
-- How many separate accounts/businesses does the client currently need, and should the account switcher ship in Phase 1 or can it wait for Phase 2 once the core single-account flow is proven?
+- How many companies does the client initially need, and should users be able to create additional companies themselves or only be invited by an existing company admin (§3.14)?
+- What staff invitation flow is required: phone number, email, or both; and can an invitation expire or be revoked?
 - Return/exchange handling (§8.3): does Phase 1 need actual cash refund tracking, or is crediting the amount against a future purchase sufficient at launch?
 - Average invoice/goods movement value, to confirm how often the applicable e-way bill threshold (₹1,00,000 intra-state Maharashtra / ₹50,000 inter-state) is triggered, and whether GSP integration is justified at launch.
 - Preferred GSP for e-way bill API access (quotes to be collected once volume is confirmed).
@@ -281,7 +282,7 @@ Nothing in this section is being built now. It's included so that Phase 1 data-m
 
 | # | Module | Notes |
 |---|---|---|
-| 1 | Master data | Customers, vendors, products, company profile, tax config — standard per-account scoping, no special multi-firm model needed |
+| 1 | Authentication, company membership & master data | Users, companies, per-company roles, active-company switching, then customers, vendors, products, company profile, and tax configuration. All business data is company-scoped from the start. |
 | 2 | Inventory ledger | Must exist before POs or invoicing can write to stock |
 | 3 | Purchase orders | Creates stock; depends on inventory ledger |
 | 4 | Sales invoicing + quotations | Consumes stock; depends on inventory ledger; posts to khata ledger on finalization |
@@ -289,7 +290,7 @@ Nothing in this section is being built now. It's included so that Phase 1 data-m
 | 6 | Barcode generation | Layered onto products and invoicing screens |
 | 7 | Expense tracking | Parallel, independent track — can be built anytime |
 | 8 | GST reports, E-Way Bill, WhatsApp | Final layer; partly dependent on external approvals and GSP selection |
-| 9 | Account switcher (§3.14) | Client-side only; no backend dependency, can be layered in once core flows are stable |
+| 9 | Company switcher (§3.14) | Requires backend membership validation, issuance of a company-scoped session/token, and a mobile/web company-selection UI. Build alongside the authentication foundation, then complete the UI once core flows are stable. |
 
 ---
 
@@ -326,16 +327,16 @@ The module tables above describe individual features. The workflows below descri
 
 ### 8.4 Business / Customer Onboarding
 
-1. Owner signs up — creates one account for one business (§3.14).
+1. Owner signs up — creates one user login and their first company; the owner is assigned the admin role for that company (§3.14).
 2. Company profile setup — GSTIN, address, logo, bank details (§3.1).
 3. Tax configuration reviewed — GST rate table is pre-populated with current slabs (§3.1), editable if needed.
 4. Master data entered — customers, vendors, products (manual entry; no digital import needed, since the client currently keeps records on paper — see §4).
 5. Khata opening balances entered — for any customer who already owes money as of go-live (§3.13).
 6. First invoice created — this is where onboarding hands off into the New Sale workflow (§8.1).
 
-### 8.5 Account Switching
+### 8.5 Company Switching
 
-1. The owner has two or more separate accounts, one per business (§3.14).
-2. The in-app account switcher lists the stored accounts.
-3. Selecting an account swaps the active session/token; all screens reload scoped to that account's data only.
-4. Adding a new account follows the same signup flow as §8.4, entirely independently — nothing is shared with any existing account.
+1. The user belongs to two or more companies (§3.14).
+2. The in-app company switcher lists only companies for which that user has an active membership and shows the user's role in each.
+3. The user selects a company. The backend validates membership and issues a new session/token scoped to that company; all screens reload using only that company's data and permissions.
+4. The user may create an additional company or accept an invitation to an existing company, according to the final onboarding and invitation rules. The company remains isolated from all other companies.
