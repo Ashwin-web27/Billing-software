@@ -3,13 +3,63 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-
+# -------------------------------------------------------------------------
+# Common
+# -------------------------------------------------------------------------
 
 class APIModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+
+
+# -------------------------------------------------------------------------
+# Registration
+# -------------------------------------------------------------------------
+
+class RegisterRequest(BaseModel):
+    owner_name: str
+    email: EmailStr
+    password: str = Field(min_length=8)
+    phone: str | None = None
+
+    company_name: str
+    company_gstin: str | None = Field(default=None, max_length=15)
+    company_state: str
+
+
+class RegisterResponse(APIModel):
+    message: str
+    user_id: UUID = Field(serialization_alias="userId")
+    email_masked: str = Field(serialization_alias="emailMasked")
+    expires_in_seconds: int = Field(serialization_alias="expiresInSeconds")
+
+
+class VerifyEmailRequest(BaseModel):
+    user_id: UUID = Field(validation_alias="userId")
+    otp: str = Field(min_length=6, max_length=6)
+
+
+# VerifyEmailResponse is defined further down, after AuthUserResponse and
+# UserCompanyResponse exist — it deliberately mirrors LoginResponse's shape
+# so the client can go straight to the dashboard after verifying, the same
+# way it would after a normal login.
+
+
+class ResendOtpRequest(BaseModel):
+    user_id: UUID = Field(validation_alias="userId")
+
+
+class ResendOtpResponse(APIModel):
+    message: str
+    expires_in_seconds: int = Field(serialization_alias="expiresInSeconds")
+
+
+# -------------------------------------------------------------------------
+# Login
+# -------------------------------------------------------------------------
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
 
 
 class AuthUserResponse(APIModel):
@@ -26,13 +76,24 @@ class UserCompanyResponse(APIModel):
     is_default: bool
 
 
+class VerifyEmailResponse(APIModel):
+    access_token: str = Field(serialization_alias="accessToken")
+    refresh_token: str = Field(serialization_alias="refreshToken")
+    token_type: str = Field(default="Bearer", serialization_alias="tokenType")
+    user: AuthUserResponse
+    active_company: UserCompanyResponse = Field(serialization_alias="activeCompany")
+
+
 class LoginResponse(APIModel):
     access_token: str = Field(serialization_alias="accessToken")
     refresh_token: str = Field(serialization_alias="refreshToken")
     token_type: str = Field(default="Bearer", serialization_alias="tokenType")
     user: AuthUserResponse
     companies: list[UserCompanyResponse]
-    active_company: UserCompanyResponse | None = Field(default=None, serialization_alias="activeCompany")
+    active_company: UserCompanyResponse | None = Field(
+        default=None,
+        serialization_alias="activeCompany",
+    )
 
 
 class RefreshTokenRequest(BaseModel):

@@ -8,14 +8,26 @@ from app.modules.auth.schemas import (
     LoginResponse,
     RefreshTokenRequest,
     RefreshTokenResponse,
+    RegisterRequest,
+    RegisterResponse,
+    ResendOtpRequest,
+    ResendOtpResponse,
     SwitchCompanyRequest,
     SwitchCompanyResponse,
+    VerifyEmailRequest,
+    VerifyEmailResponse,
 )
 from app.modules.auth.service import (
     AccountLockedError,
     AuthService,
     AuthenticationError,
     CompanyAccessDeniedError,
+    EmailNotVerifiedError,
+    InvalidOtpError,
+    OtpCooldownError,
+    OtpExpiredError,
+    UserAlreadyExistsError,
+    VerificationNotFoundError,
 )
 from app.shared.middleware.authenticate import CurrentUser
 from app.shared.middleware.rate_limiter import LoginRateLimiter, RateLimitExceededError
@@ -30,6 +42,82 @@ def auth_error() -> HTTPException:
         detail={"code": "UNAUTHORIZED", "message": "Invalid credentials or session"},
     )
 
+
+# ----------------------------------------------------------------------
+# Registration — public endpoints, no auth required (workflows.md §1.0)
+# ----------------------------------------------------------------------
+
+@router.post(
+    "/register",
+    response_model=RegisterResponse,
+    response_model_by_alias=True,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> RegisterResponse:
+    try:
+        return AuthService(db).register(payload)
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "DUPLICATE", "message": "An account with this email already exists."},
+        ) from exc
+
+
+@router.post("/verify-email", response_model=VerifyEmailResponse, response_model_by_alias=True)
+def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)) -> VerifyEmailResponse:
+    try:
+        user, membership, company, access_token, refresh_token = AuthService(db).verify_email(
+            user_id=payload.user_id, otp=payload.otp
+        )
+    except VerificationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "No pending verification for this account."},
+        ) from exc
+    except OtpExpiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "OTP_EXPIRED", "message": "This code has expired. Request a new one."},
+        ) from exc
+    except InvalidOtpError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_OTP", "message": "That code isn't correct."},
+        ) from exc
+
+    return VerifyEmailResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user=AuthService.serialize_user(user),
+        active_company=AuthService.serialize_membership(membership, company),
+    )
+
+
+@router.post("/resend-otp", response_model=ResendOtpResponse, response_model_by_alias=True)
+def resend_otp(payload: ResendOtpRequest, db: Session = Depends(get_db)) -> ResendOtpResponse:
+    try:
+        AuthService(db).resend_otp(user_id=payload.user_id)
+    except OtpCooldownError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "RATE_LIMITED",
+                "message": f"Please wait {exc.retry_after_seconds}s before requesting another code.",
+            },
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
+    except VerificationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Account not found or already verified."},
+        ) from exc
+
+    return ResendOtpResponse(message="Verification code sent successfully.", expires_in_seconds=600)
+
+
+# ----------------------------------------------------------------------
+# Login
+# ----------------------------------------------------------------------
 
 @router.post("/login", response_model=LoginResponse, response_model_by_alias=True)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginResponse:
@@ -50,6 +138,18 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={"code": "RATE_LIMITED", "message": "Too many failed login attempts. Try again later."},
+        ) from exc
+    except EmailNotVerifiedError as exc:
+        # Distinct from a generic auth failure — the password was correct.
+        # The client should route to the OTP-entry screen, not show "wrong
+        # password", and needs the user_id to call /auth/resend-otp.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "EMAIL_NOT_VERIFIED",
+                "message": "Please verify your email before logging in.",
+                "userId": str(exc.user_id),
+            },
         ) from exc
     except AuthenticationError as exc:
         raise auth_error() from exc

@@ -13,16 +13,28 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.db.models.company import Company
+from app.db.models.email_verification import EmailVerification, VerificationPurpose
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.user import User
-from app.db.models.user_company import UserCompany
+from app.db.models.user_company import UserCompany, UserRole
 from app.modules.auth.repository import AuthRepository
-from app.modules.auth.schemas import AuthUserResponse, UserCompanyResponse
-
+from app.modules.auth.schemas import (
+    AuthUserResponse,
+    RegisterRequest,
+    RegisterResponse,
+    UserCompanyResponse,
+)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 MAX_FAILED_LOGIN_ATTEMPTS = 5
 ACCOUNT_LOCK_DURATION = timedelta(minutes=15)
+OTP_EXPIRY = timedelta(minutes=10)
+OTP_RESEND_COOLDOWN = timedelta(seconds=60)
+
+
+class UserAlreadyExistsError(Exception):
+    """A user with the supplied email already exists."""
 
 
 class AuthenticationError(Exception):
@@ -41,6 +53,34 @@ class CompanyAccessDeniedError(Exception):
     """The user is not a member of the requested company."""
 
 
+class EmailNotVerifiedError(AuthenticationError):
+    """Credentials were correct, but the account's email isn't verified yet."""
+
+    def __init__(self, user_id: UUID):
+        super().__init__()
+        self.user_id = user_id
+
+
+class VerificationNotFoundError(Exception):
+    """No pending email verification exists for this user."""
+
+
+class InvalidOtpError(Exception):
+    """The supplied OTP does not match the one on record."""
+
+
+class OtpExpiredError(Exception):
+    """A matching OTP existed but its expiry window has passed."""
+
+
+class OtpCooldownError(Exception):
+    """A new OTP was requested before the resend cooldown elapsed."""
+
+    def __init__(self, retry_after_seconds: int):
+        super().__init__()
+        self.retry_after_seconds = retry_after_seconds
+
+
 @dataclass(frozen=True)
 class AuthenticatedUser:
     user_id: UUID
@@ -53,6 +93,10 @@ class AuthService:
     def __init__(self, db: Session):
         self.db = db
         self.repository = AuthRepository(db)
+
+    # ------------------------------------------------------------------
+    # Password / token helpers
+    # ------------------------------------------------------------------
 
     @staticmethod
     def hash_password(password: str) -> str:
@@ -67,11 +111,29 @@ class AuthService:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     @staticmethod
+    def _generate_otp() -> str:
+        return f"{secrets.randbelow(1_000_000):06d}"
+
+    @staticmethod
+    def _hash_otp(otp: str) -> str:
+        return hashlib.sha256(otp.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _mask_email(email: str) -> str:
+        """j***@example.com — enough for the user to recognize their own inbox."""
+        local, _, domain = email.partition("@")
+        if len(local) <= 2:
+            masked_local = local[0] + "*" * max(len(local) - 1, 1)
+        else:
+            masked_local = local[0] + "*" * (len(local) - 2) + local[-1]
+        return f"{masked_local}@{domain}"
+
+    @staticmethod
     def _role_value(membership: UserCompany) -> str:
         return membership.role.value.lower()
 
     @classmethod
-    def serialize_membership(cls, membership: UserCompany, company) -> UserCompanyResponse:
+    def serialize_membership(cls, membership: UserCompany, company: Company) -> UserCompanyResponse:
         return UserCompanyResponse(
             company_id=company.id,
             company_name=company.name,
@@ -84,14 +146,7 @@ class AuthService:
     def serialize_user(user: User) -> AuthUserResponse:
         return AuthUserResponse(id=user.id, name=user.full_name, email=user.email)
 
-    def _create_access_token(
-        self,
-        *,
-        user_id: UUID,
-        company_id: UUID,
-        role: str,
-        session_id: UUID | None,
-    ) -> str:
+    def _create_access_token(self, *, user_id: UUID, company_id: UUID, role: str, session_id: UUID | None) -> str:
         now = datetime.now(UTC)
         payload = {
             "sub": str(user_id),
@@ -117,6 +172,149 @@ class AuthService:
         self.repository.create_refresh_token(refresh_token)
         return raw_token, refresh_token
 
+    def _issue_session(self, *, user: User, membership: UserCompany, company: Company) -> tuple[str, str]:
+        """Shared by verify_email and login — one place that mints a token pair."""
+        raw_refresh_token, stored_refresh_token = self._create_refresh_token(
+            user_id=user.id, company_id=company.id,
+        )
+        access_token = self._create_access_token(
+            user_id=user.id,
+            company_id=company.id,
+            role=self._role_value(membership),
+            session_id=stored_refresh_token.id,
+        )
+        return access_token, raw_refresh_token
+
+    # ------------------------------------------------------------------
+    # Registration (workflows.md §1.0)
+    # ------------------------------------------------------------------
+
+    def register(self, request: RegisterRequest) -> RegisterResponse:
+        if self.repository.get_user_by_email(request.email.lower()):
+            raise UserAlreadyExistsError()
+
+        otp = self._generate_otp()
+
+        company = Company(
+            name=request.company_name,
+            gstin=request.company_gstin,
+            state=request.company_state,
+        )
+        user = User(
+            full_name=request.owner_name,
+            email=request.email.lower(),
+            password_hash=self.hash_password(request.password),
+        )
+
+        try:
+            company = self.repository.create_company(company)
+            user = self.repository.create_user(user)
+
+            membership = UserCompany(
+                user_id=user.id,
+                company_id=company.id,
+                role=UserRole.ADMIN,
+                is_default=True,
+            )
+            self.repository.create_user_company(membership)
+
+            verification = EmailVerification(
+                user_id=user.id,
+                otp_hash=self._hash_otp(otp),
+                purpose=VerificationPurpose.REGISTER,
+                expires_at=datetime.now(UTC) + OTP_EXPIRY,
+            )
+            self.repository.create_email_verification(verification)
+
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        self._deliver_otp(user.email, otp, context="Registration")
+
+        return RegisterResponse(
+            message="Verification code sent successfully.",
+            user_id=user.id,
+            email_masked=self._mask_email(user.email),
+            expires_in_seconds=int(OTP_EXPIRY.total_seconds()),
+        )
+
+    def verify_email(self, *, user_id: UUID, otp: str) -> tuple[User, UserCompany, Company, str, str]:
+        user = self.repository.get_user_by_id(user_id)
+        if not user:
+            raise AuthenticationError()
+
+        verification = self.repository.get_email_verification(user_id, VerificationPurpose.REGISTER)
+        if not verification:
+            raise VerificationNotFoundError()
+
+        if verification.expires_at <= datetime.now(UTC):
+            raise OtpExpiredError()
+
+        # Constant-time comparison — this is a secret credential, same as a password.
+        if not secrets.compare_digest(verification.otp_hash, self._hash_otp(otp)):
+            raise InvalidOtpError()
+
+        self.repository.mark_email_verification_verified(verification)
+        self.repository.mark_email_verified(user)
+
+        default = self.repository.get_default_user_company(user.id)
+        if not default:
+            # Should be unreachable: registration always creates the default
+            # membership in the same transaction as the user row itself.
+            self.db.rollback()
+            raise AuthenticationError()
+        membership, company = default
+
+        access_token, raw_refresh_token = self._issue_session(user=user, membership=membership, company=company)
+        self.db.commit()
+        return user, membership, company, access_token, raw_refresh_token
+
+    def resend_otp(self, *, user_id: UUID) -> User:
+        user = self.repository.get_user_by_id(user_id)
+        if not user or user.email_verified:
+            # Either the account doesn't exist, or there's nothing left to
+            # verify — both are "not found" from the caller's point of view.
+            raise VerificationNotFoundError()
+
+        existing = self.repository.get_email_verification(user_id, VerificationPurpose.REGISTER)
+        if existing:
+            elapsed = (datetime.now(UTC) - existing.created_at).total_seconds()
+            remaining = OTP_RESEND_COOLDOWN.total_seconds() - elapsed
+            if remaining > 0:
+                raise OtpCooldownError(retry_after_seconds=int(remaining) + 1)
+
+        otp = self._generate_otp()
+        verification = EmailVerification(
+            user_id=user.id,
+            otp_hash=self._hash_otp(otp),
+            purpose=VerificationPurpose.REGISTER,
+            expires_at=datetime.now(UTC) + OTP_EXPIRY,
+        )
+        self.repository.create_email_verification(verification)
+        self.db.commit()
+
+        # The previous OTP is never explicitly revoked — it doesn't need to
+        # be. verify_email always reads the most recently created unverified
+        # row, so the old one becomes unreachable the moment this one exists.
+        self._deliver_otp(user.email, otp, context="Resent")
+        return user
+
+    @staticmethod
+    def _deliver_otp(email: str, otp: str, *, context: str) -> None:
+        # TODO: replace with a real EmailService (queued via Celery per
+        # workflows.md §1.0) once it exists. Gated behind `env == development`
+        # deliberately — workflows.md is explicit that an OTP must never be
+        # logged in plaintext, and a bare print() would happily ship straight
+        # into a shared/staging log the day this code gets deployed anywhere.
+        if settings.env == "development":
+            print(f"[DEV ONLY] {context} OTP for {email}: {otp}")
+
+    # ------------------------------------------------------------------
+    # Login (workflows.md §1.1)
+    # ------------------------------------------------------------------
+
     def login(self, *, email: str, password: str) -> tuple[User, list[UserCompanyResponse], UserCompanyResponse, str, str]:
         user = self.repository.get_user_by_email(email.lower())
         now = datetime.now(UTC)
@@ -138,6 +336,15 @@ class AuthService:
             raise AuthenticationError()
 
         self.repository.reset_login_failures(user)
+
+        if not user.email_verified:
+            # Correct password, but workflows.md §1.0 is explicit: no JWT
+            # until the OTP is confirmed. Carries user_id so the client can
+            # go straight to the "verify your email" screen and offer resend,
+            # instead of a dead-end "invalid credentials" message.
+            self.db.commit()
+            raise EmailNotVerifiedError(user.id)
+
         memberships = self.repository.list_user_companies(user.id)
         if not memberships:
             # A login without a company cannot receive a tenant-scoped token.
@@ -152,18 +359,7 @@ class AuthService:
             membership, company = default_membership if default_membership else memberships[0]
         selected = self.serialize_membership(membership, company)
 
-        raw_refresh_token, stored_refresh_token = self._create_refresh_token(
-            user_id=user.id,
-            company_id=company.id,
-        )
-        # A default company-scoped token is issued so that the authenticated
-        # client can call the protected company-switch endpoint immediately.
-        access_token = self._create_access_token(
-            user_id=user.id,
-            company_id=company.id,
-            role=self._role_value(membership),
-            session_id=stored_refresh_token.id,
-        )
+        access_token, raw_refresh_token = self._issue_session(user=user, membership=membership, company=company)
         self.db.commit()
         return user, companies, selected, access_token, raw_refresh_token
 
