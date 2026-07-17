@@ -7,6 +7,7 @@ from app.db.models.customer import Customer
 from app.db.models.vendor import Vendor
 from app.db.models.product import Product
 from app.db.models.tax_rate import TaxRate
+from app.modules.inventory.models import StockLedger
 
 __all__ = [
     "User",
@@ -18,4 +19,5 @@ __all__ = [
     "Vendor",
     "Product",
     "TaxRate",
+    "StockLedger",
 ]

@@ -348,3 +348,103 @@ export async function updateUser(id: string, payload: { role: string; permission
 export async function deleteUser(id: string): Promise<void> {
   await client.delete(`/users/${id}`, headers());
 }
+
+// ── Inventory Ledger ──────────────────────────────────────────────────
+export interface StockItem {
+  productId: string;
+  name: string;
+  sku: string;
+  currentStock: number;
+  reorderLevel: number;
+  unitOfMeasure: string;
+  sellingPrice: number;
+}
+
+export interface StockListResponse {
+  data: StockItem[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export interface LedgerItem {
+  id: string;
+  companyId: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  transactionType: string;
+  referenceId: string | null;
+  quantityChange: number;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface LedgerListResponse {
+  data: LedgerItem[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export interface StockSummary {
+  productId: string;
+  name: string;
+  sku: string;
+  currentStock: number;
+  reorderLevel: number;
+  unitOfMeasure: string;
+  openingStock: number;
+  totalIn: number;
+  totalOut: number;
+}
+
+export async function listStock(page: number, limit: number, search?: string, lowStockOnly?: boolean): Promise<StockListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (search) params.append("search", search);
+  if (lowStockOnly) params.append("low_stock_only", "true");
+  const res = await client.get<StockListResponse>(`/inventory/stock?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getStockSummary(productId: string): Promise<StockSummary> {
+  const res = await client.get<StockSummary>(`/inventory/stock/${productId}`, headers());
+  return res.data;
+}
+
+export async function listLedger(
+  page: number,
+  limit: number,
+  search?: string,
+  productId?: string,
+  transactionType?: string,
+  startDate?: string,
+  endDate?: string
+): Promise<LedgerListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (search) params.append("search", search);
+  if (productId) params.append("product_id", productId);
+  if (transactionType) params.append("transaction_type", transactionType);
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+  const res = await client.get<LedgerListResponse>(`/inventory/ledger?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getProductLedger(productId: string, page: number, limit: number): Promise<LedgerListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  const res = await client.get<LedgerListResponse>(`/inventory/ledger/${productId}?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function createAdjustment(payload: {
+  productId: string;
+  quantity: number;
+  transactionType: string;
+  reason: string;
+}): Promise<LedgerItem> {
+  const res = await client.post<LedgerItem>("/inventory/adjustments", payload, headers());
+  return res.data;
+}

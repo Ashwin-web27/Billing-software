@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BookOpen, LogOut, Building2, Users, Truck, Package, Settings, Home, UserCog, Percent } from "lucide-react";
+import { BookOpen, LogOut, Building2, Users, Truck, Package, Settings, Home, UserCog, Percent, Archive } from "lucide-react";
 import { useAuthStore } from "../store";
 
 interface DashboardLayoutProps {
@@ -36,6 +36,7 @@ export function DashboardLayout({
     { id: "customers", label: "Customers", icon: <Users />, requiredPermission: "customers" },
     { id: "vendors", label: "Vendors", icon: <Truck />, requiredPermission: "vendors" },
     { id: "products", label: "Products", icon: <Package />, requiredPermission: "products" },
+    { id: "inventory", label: "Inventory", icon: <Archive />, requiredPermission: "products" },
     { id: "settings", label: "Settings", icon: <Settings />, requiredPermission: "settings" },
     { id: "taxes", label: "Tax Config", icon: <Percent />, requiredPermission: "settings" },
     { id: "users", label: "Users", icon: <UserCog />, requiredPermission: "users" },

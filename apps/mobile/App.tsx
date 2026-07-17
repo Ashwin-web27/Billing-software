@@ -21,6 +21,7 @@ import {
   ChevronRight,
   UserCheck,
   Percent,
+  Archive,
 } from "lucide-react-native";
 
 import { useAuthStore } from "./src/modules/auth/store";
@@ -34,6 +35,7 @@ import { SettingsScreen } from "./src/modules/company/screens/SettingsScreen";
 import { TaxConfigScreen } from "./src/modules/company/screens/TaxConfigScreen";
 import { DashboardScreen } from "./src/modules/dashboard/screens/DashboardScreen";
 import { UsersScreen } from "./src/modules/users/screens/UsersScreen";
+import { InventoryScreen } from "./src/modules/inventory/screens/InventoryScreen";
 
 export default function App() {
   const { session, loading, loadStoredSession, clearSession } = useAuthStore();
@@ -43,7 +45,7 @@ export default function App() {
   const isAdmin = session?.activeCompany?.role === "admin";
 
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "switcher" | "customers" | "vendors" | "products" | "settings" | "taxes" | "users"
+    "dashboard" | "switcher" | "customers" | "vendors" | "products" | "inventory" | "settings" | "taxes" | "users"
   >(() => {
     return (isAdmin || permissions.includes("dashboard")) ? "dashboard" : "switcher";
   });
@@ -64,7 +66,10 @@ export default function App() {
     if (currentIsAdmin || currentPermissions.includes("dashboard")) available.push("dashboard");
     if (currentIsAdmin || currentPermissions.includes("customers")) available.push("customers");
     if (currentIsAdmin || currentPermissions.includes("vendors")) available.push("vendors");
-    if (currentIsAdmin || currentPermissions.includes("products")) available.push("products");
+    if (currentIsAdmin || currentPermissions.includes("products")) {
+      available.push("products");
+      available.push("inventory");
+    }
     if (currentIsAdmin || currentPermissions.includes("settings")) {
       available.push("settings");
       available.push("taxes");
@@ -126,6 +131,9 @@ export default function App() {
         )}
         {activeTab === "products" && (isAdmin || permissions.includes("products")) && (
           <ProductsScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
+        {activeTab === "inventory" && (isAdmin || permissions.includes("products")) && (
+          <InventoryScreen onOpenMenu={() => setMenuOpen(true)} />
         )}
         {activeTab === "settings" && (isAdmin || permissions.includes("settings")) && (
           <SettingsScreen onOpenMenu={() => setMenuOpen(true)} />
@@ -292,21 +300,38 @@ export default function App() {
                   )}
 
                   {(isAdmin || permissions.includes("products")) && (
-                    <TouchableOpacity
-                      style={[styles.drawerItem, activeTab === "products" && styles.drawerItemActive]}
-                      onPress={() => {
-                        setActiveTab("products");
-                        setMenuOpen(false);
-                      }}
-                    >
-                      <Package color={activeTab === "products" ? "#2563EB" : "#64748B"} size={18} />
-                      <Text
-                        style={[styles.drawerItemText, activeTab === "products" && styles.drawerItemTextActive]}
+                    <>
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "products" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("products");
+                          setMenuOpen(false);
+                        }}
                       >
-                        Products
-                      </Text>
-                      <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
-                    </TouchableOpacity>
+                        <Package color={activeTab === "products" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "products" && styles.drawerItemTextActive]}
+                        >
+                          Products
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "inventory" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("inventory");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <Archive color={activeTab === "inventory" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "inventory" && styles.drawerItemTextActive]}
+                        >
+                          Inventory
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+                    </>
                   )}
                 </>
               )}

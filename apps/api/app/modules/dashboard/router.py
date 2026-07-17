@@ -37,8 +37,8 @@ def get_dashboard_summary(
     total_products = ProductRepository(db).count_by_company(company_id)
     
     # Genuine count of products below reorder level (where reorder_level > 0 and deleted_at is null)
-    # Since stock tracking is not yet implemented in database models, we return 0.
-    low_stock_count = 0
+    from app.modules.inventory.service import InventoryService
+    low_stock_count = InventoryService(db).count_low_stock(company_id)
     
     # Financial metrics are vacant (0) because sales/expenses transactions tables do not exist yet
     total_revenue = 0.0

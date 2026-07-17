@@ -87,6 +87,17 @@ class ProductService:
             unit_of_measure=payload.unit_of_measure,
             opening_stock=payload.opening_stock,
         )
+        if payload.opening_stock > 0:
+            from app.modules.inventory.models import StockLedger, TransactionType
+            ledger_entry = StockLedger(
+                company_id=company_id,
+                product_id=product.id,
+                transaction_type=TransactionType.OPENING_STOCK.value,
+                quantity_change=payload.opening_stock,
+                reference_id=None,
+                reason="Opening stock recorded during product creation"
+            )
+            self.db.add(ledger_entry)
         self.db.commit()
         return ProductResponse.model_validate(product)
 
