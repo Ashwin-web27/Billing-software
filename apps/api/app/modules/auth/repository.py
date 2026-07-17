@@ -129,6 +129,9 @@ class AuthRepository:
     def get_refresh_token(self, token_hash: str) -> RefreshToken | None:
         return self.db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
 
+    def get_refresh_token_by_id(self, token_id: UUID) -> RefreshToken | None:
+        return self.db.get(RefreshToken, token_id)
+
     def revoke_refresh_token_by_id(self, token_id: UUID) -> None:
         token = self.db.get(RefreshToken, token_id)
         if token:

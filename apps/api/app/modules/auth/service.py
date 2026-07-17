@@ -474,6 +474,43 @@ class AuthService:
             self.repository.revoke_refresh_token_by_id(current_user.session_id)
             self.db.commit()
 
+    def validate_access_session(self, token_user: AuthenticatedUser) -> AuthenticatedUser:
+        """Resolve JWT claims against the live session and company membership.
+
+        Access tokens contain a snapshot of the selected company, role, and
+        permissions.  Those claims must not keep working after the session is
+        revoked, the user is deactivated, or their company membership changes.
+        """
+        if not token_user.session_id:
+            raise AuthenticationError()
+
+        session = self.repository.get_refresh_token_by_id(token_user.session_id)
+        if (
+            not session
+            or session.revoked
+            or session.expires_at <= datetime.now(UTC)
+            or session.user_id != token_user.user_id
+            or session.company_id != token_user.company_id
+        ):
+            raise AuthenticationError()
+
+        user = self.repository.get_user_by_id(token_user.user_id)
+        if not user or not user.is_active or not user.email_verified:
+            raise AuthenticationError()
+
+        membership = self.repository.get_user_company(token_user.user_id, token_user.company_id)
+        if not membership:
+            raise AuthenticationError()
+
+        user_company, _ = membership
+        return AuthenticatedUser(
+            user_id=user.id,
+            company_id=user_company.company_id,
+            role=self._role_value(user_company),
+            permissions=self._permissions_value(user_company),
+            session_id=session.id,
+        )
+
     @staticmethod
     def decode_access_token(token: str) -> AuthenticatedUser:
         try:
