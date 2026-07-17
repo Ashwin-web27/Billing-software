@@ -1,7 +1,9 @@
 # 🚀 Pre-PR Developer Checklist
 
 ### 💡 Pull Request Policy
- You are welcome to create your Pull Request whenever you want (e.g., as a **Draft PR** to share progress or ask for early feedback). However, once your work is complete and you are ready to have it reviewed and merged into `main`, you **must** complete the following steps before moving it to **Ready for Review**.
+You can create a Pull Request whenever you want to. However, in order for a PR to be reviewed and merged into `main`, the PR **must** be in the **Ready for Review** state. PRs in any other state (like Draft) will not be reviewed by the lead or manager. 
+
+To move your PR into the **Ready for Review** state, you must complete the following checklist first.
 
 ---
 
