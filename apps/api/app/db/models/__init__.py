@@ -3,6 +3,10 @@ from app.db.models.company import Company
 from app.db.models.user_company import UserCompany
 from app.db.models.refresh_token import RefreshToken
 from app.db.models.email_verification import EmailVerification
+from app.db.models.customer import Customer
+from app.db.models.vendor import Vendor
+from app.db.models.product import Product
+from app.db.models.tax_rate import TaxRate
 
 __all__ = [
     "User",
@@ -10,4 +14,8 @@ __all__ = [
     "UserCompany",
     "RefreshToken",
     "EmailVerification",
+    "Customer",
+    "Vendor",
+    "Product",
+    "TaxRate",
 ]

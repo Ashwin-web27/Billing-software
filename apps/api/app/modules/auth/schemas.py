@@ -84,6 +84,7 @@ class UserCompanyResponse(APIModel):
     gstin: str | None = None
     role: str
     is_default: bool
+    permissions: list[str] = Field(default_factory=list)
 
 
 class VerifyEmailResponse(APIModel):

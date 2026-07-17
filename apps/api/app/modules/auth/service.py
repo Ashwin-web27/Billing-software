@@ -90,6 +90,7 @@ class AuthenticatedUser:
     user_id: UUID
     company_id: UUID
     role: str
+    permissions: list[str]
     session_id: UUID | None = None
 
 
@@ -134,7 +135,14 @@ class AuthService:
 
     @staticmethod
     def _role_value(membership: UserCompany) -> str:
-        return membership.role.value.lower()
+        return membership.role.lower()
+
+    @staticmethod
+    def _permissions_value(membership: UserCompany) -> list[str]:
+        ALL_PERMISSIONS = ["dashboard", "customers", "vendors", "products", "settings"]
+        if membership.role.lower() == "admin":
+            return ALL_PERMISSIONS
+        return membership.permissions if membership.permissions is not None else ALL_PERMISSIONS
 
     @classmethod
     def serialize_membership(cls, membership: UserCompany, company: Company) -> UserCompanyResponse:
@@ -144,19 +152,21 @@ class AuthService:
             gstin=company.gstin,
             role=cls._role_value(membership),
             is_default=membership.is_default,
+            permissions=cls._permissions_value(membership),
         )
 
     @staticmethod
     def serialize_user(user: User) -> AuthUserResponse:
         return AuthUserResponse(id=user.id, name=user.full_name, email=user.email)
 
-    def _create_access_token(self, *, user_id: UUID, company_id: UUID, role: str, session_id: UUID | None) -> str:
+    def _create_access_token(self, *, user_id: UUID, company_id: UUID, role: str, permissions: list[str], session_id: UUID | None) -> str:
         now = datetime.now(UTC)
         payload = {
             "sub": str(user_id),
             "user_id": str(user_id),
             "company_id": str(company_id),
             "role": role,
+            "permissions": permissions,
             "type": "access",
             "iat": now,
             "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
@@ -185,9 +195,30 @@ class AuthService:
             user_id=user.id,
             company_id=company.id,
             role=self._role_value(membership),
+            permissions=self._permissions_value(membership),
             session_id=stored_refresh_token.id,
         )
         return access_token, raw_refresh_token
+
+    def _seed_default_tax_rates(self, company_id: UUID) -> None:
+        from app.db.models.tax_rate import TaxRate
+        default_rates = [
+            {"name": "GST Exempt", "rate": 0.0},
+            {"name": "GST 0.25%", "rate": 0.25},
+            {"name": "GST 3%", "rate": 3.0},
+            {"name": "GST 5%", "rate": 5.0},
+            {"name": "GST 18%", "rate": 18.0},
+            {"name": "GST 40%", "rate": 40.0},
+        ]
+        for dr in default_rates:
+            self.db.add(
+                TaxRate(
+                    company_id=company_id,
+                    name=dr["name"],
+                    rate=dr["rate"],
+                    is_active=True,
+                )
+            )
 
     # ------------------------------------------------------------------
     # Registration (workflows.md §1.0)
@@ -215,6 +246,7 @@ class AuthService:
 
         try:
             company = self.repository.create_company(company)
+            self._seed_default_tax_rates(company.id)
             user = self.repository.create_user(user)
 
             membership = UserCompany(
@@ -258,6 +290,7 @@ class AuthService:
             company = self.repository.create_company(
                 Company(name=company_name, gstin=company_gstin, state=company_state)
             )
+            self._seed_default_tax_rates(company.id)
             membership = self.repository.create_user_company(
                 UserCompany(
                     user_id=current_user.user_id,
@@ -335,11 +368,10 @@ class AuthService:
 
     @staticmethod
     def _deliver_otp(email: str, otp: str, *, context: str) -> None:
-        # TODO: replace with a real EmailService (queued via Celery per
-        # workflows.md §1.0) once it exists. Gated behind `env == development`
-        # deliberately — workflows.md is explicit that an OTP must never be
-        # logged in plaintext, and a bare print() would happily ship straight
-        # into a shared/staging log the day this code gets deployed anywhere.
+        # Deliver via local/configured SMTP server
+        from app.shared.utils.email import send_otp_email_async
+        send_otp_email_async(email, otp, context)
+
         if settings.env == "development":
             print(f"[DEV ONLY] {context} OTP for {email}: {otp}")
 
@@ -408,6 +440,7 @@ class AuthService:
             user_id=token.user_id,
             company_id=token.company_id,
             role=self._role_value(user_company),
+            permissions=self._permissions_value(user_company),
             session_id=token.id,
         )
 
@@ -426,6 +459,7 @@ class AuthService:
             user_id=current_user.user_id,
             company_id=company_id,
             role=self._role_value(user_company),
+            permissions=self._permissions_value(user_company),
             session_id=current_user.session_id,
         )
         if current_user.session_id:
@@ -450,6 +484,7 @@ class AuthService:
                 user_id=UUID(payload["user_id"]),
                 company_id=UUID(payload["company_id"]),
                 role=str(payload["role"]),
+                permissions=list(payload.get("permissions", [])),
                 session_id=UUID(payload["sid"]) if payload.get("sid") else None,
             )
         except ExpiredSignatureError as exc:

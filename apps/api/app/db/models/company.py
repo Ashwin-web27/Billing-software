@@ -34,6 +34,31 @@ class Company(Base):
         nullable=False,
     )
 
+    address: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    logo_url: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    bank_name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    bank_account_no: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
+    bank_ifsc: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

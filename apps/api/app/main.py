@@ -2,6 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.modules.auth.router import company_router, router as auth_router
+from app.modules.company.router import router as company_profile_router
+from app.modules.tax_rates.router import router as tax_rates_router
+from app.modules.customers.router import router as customers_router
+from app.modules.vendors.router import router as vendors_router
+from app.modules.products.router import router as products_router
+from app.modules.dashboard.router import router as dashboard_router
+from app.modules.users.router import router as users_router
 
 app = FastAPI(
     title="Billing Software API",
@@ -18,6 +25,13 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(company_router)
+app.include_router(company_profile_router)
+app.include_router(tax_rates_router)
+app.include_router(customers_router)
+app.include_router(vendors_router)
+app.include_router(products_router)
+app.include_router(dashboard_router)
+app.include_router(users_router)
 
 
 @app.get("/")

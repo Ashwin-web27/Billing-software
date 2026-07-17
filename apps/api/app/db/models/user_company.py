@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, Enum as SqlEnum, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum as SqlEnum, ForeignKey, UniqueConstraint, JSON, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -55,9 +55,14 @@ class UserCompany(Base):
         index=True,
     )
 
-    role: Mapped[UserRole] = mapped_column(
-        SqlEnum(UserRole),
+    role: Mapped[str] = mapped_column(
+        String(100),
         nullable=False,
+    )
+
+    permissions: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True,
     )
 
     is_default: Mapped[bool] = mapped_column(

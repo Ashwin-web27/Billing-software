@@ -1,4 +1,4 @@
-export type Role = "admin" | "manager" | "accountant" | "staff";
+export type Role = string;
 
 export interface AuthUser {
   id: string;
@@ -12,6 +12,15 @@ export interface CompanyMembership {
   gstin: string | null;
   role: Role;
   is_default: boolean;
+  permissions: string[];
+}
+
+export interface CompanyUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  permissions: string[];
 }
 
 export interface Session {

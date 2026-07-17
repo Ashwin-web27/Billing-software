@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
 
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_secure: bool = False
+    email_from: str = "Ledgerly <noreply@ledgerly.com>"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=False,

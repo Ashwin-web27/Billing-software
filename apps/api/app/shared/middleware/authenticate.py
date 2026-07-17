@@ -32,3 +32,15 @@ def get_current_user(
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
+
+def require_permission(feature: str):
+    def dependency(current_user: CurrentUser) -> None:
+        if current_user.role.lower() == "admin":
+            return
+        if feature not in current_user.permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "FORBIDDEN", "message": f"You do not have access to the {feature} feature."},
+            )
+    return Depends(dependency)
