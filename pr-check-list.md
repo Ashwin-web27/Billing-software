@@ -1,6 +1,7 @@
 # 🚀 Pre-PR Developer Checklist
 
-Before marking your Pull Request as **Ready for Review**, you must complete the following four steps in order.
+### 💡 Pull Request Policy
+ You are welcome to create your Pull Request whenever you want (e.g., as a **Draft PR** to share progress or ask for early feedback). However, once your work is complete and you are ready to have it reviewed and merged into `main`, you **must** complete the following steps before moving it to **Ready for Review**.
 
 ---
 
@@ -44,3 +45,11 @@ Run this updated feature branch locally on your machine and thoroughly test the 
 * Open the **`deployment.md`** file in the root directory.
 * Document the specific steps required to safely deploy and verify this feature in production.
 * **Always include explicit rollback steps** explaining how to safely revert the deployment if something goes wrong in production.
+
+---
+
+### 5. Request a Review
+Once you are done with the above four checks and all looks good:
+* Move your Pull Request into the **Ready for Review** state.
+* Post a message in the team **group chat**.
+* Ask your **lead / manager** explicitly to review your PR, and include the direct link to the PR.
