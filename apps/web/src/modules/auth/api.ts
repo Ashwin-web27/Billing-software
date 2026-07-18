@@ -474,3 +474,120 @@ export async function createAdjustment(payload: {
 }): Promise<LedgerItem> {
   return (await client.post<LedgerItem>("/inventory/adjustments", payload, headers())).data;
 }
+
+// ── Purchase Orders ──────────────────────────────────────────────────
+export interface POItem {
+  id: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productUom: string;
+  hsnSacCode: string;
+  quantity: number;
+  unitPrice: number;
+  gstRate: number;
+  quantityReceived: number;
+}
+
+export interface POReceiptHistory {
+  id: string;
+  productName: string;
+  productSku: string;
+  quantityReceived: number;
+  receivedBy: string;
+  receivedAt: string;
+  reason: string | null;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  companyId: string;
+  vendorId: string;
+  vendorName: string;
+  poNumber: string;
+  poDate: string;
+  status: "draft" | "sent" | "partially_received" | "received";
+  notes: string | null;
+  outstandingAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  items: POItem[];
+  createdAt: string;
+  updatedAt: string;
+  subtotal: number;
+  gstTotal: number;
+  totalAmount: number;
+  receiptHistory?: POReceiptHistory[];
+}
+
+export interface POListResponse {
+  data: PurchaseOrder[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export async function listPurchaseOrders(
+  page: number,
+  limit: number,
+  status?: string,
+  search?: string
+): Promise<POListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (status) params.append("status", status);
+  if (search) params.append("search", search);
+  return (await client.get<POListResponse>(`/purchase-orders?${params.toString()}`, headers())).data;
+}
+
+export async function getPurchaseOrder(id: string): Promise<PurchaseOrder> {
+  return (await client.get<PurchaseOrder>(`/purchase-orders/${id}`, headers())).data;
+}
+
+export async function createPurchaseOrder(payload: {
+  vendorId: string;
+  notes?: string | null;
+  items: { productId: string; quantity: number; unitPrice: number }[];
+}): Promise<PurchaseOrder> {
+  return (await client.post<PurchaseOrder>("/purchase-orders", payload, headers())).data;
+}
+
+export async function updatePurchaseOrder(
+  id: string,
+  payload: {
+    vendorId: string;
+    notes?: string | null;
+    items: { productId: string; quantity: number; unitPrice: number }[];
+  }
+): Promise<PurchaseOrder> {
+  return (await client.put<PurchaseOrder>(`/purchase-orders/${id}`, payload, headers())).data;
+}
+
+export async function deletePurchaseOrder(id: string): Promise<void> {
+  await client.delete(`/purchase-orders/${id}`, headers());
+}
+
+export async function sendPurchaseOrder(id: string): Promise<PurchaseOrder> {
+  return (await client.post<PurchaseOrder>(`/purchase-orders/${id}/send`, {}, headers())).data;
+}
+
+export async function receiveGoods(
+  id: string,
+  items: { productId: string; quantityReceived: number }[]
+): Promise<PurchaseOrder> {
+  return (await client.post<PurchaseOrder>(`/purchase-orders/${id}/receive`, { items }, headers())).data;
+}
+
+export async function getPoPdf(id: string): Promise<Blob> {
+  const response = await client.get(`/purchase-orders/${id}/pdf`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return response.data;
+}
+
+export async function listVendorPurchaseOrders(vendorId: string): Promise<PurchaseOrder[]> {
+  // Filter POs for a vendor (using standard list endpoint with a search or separate filter if needed)
+  // We can also query `/vendors/{id}/purchase-orders` which is listed in OpenAPI!
+  return (await client.get<PurchaseOrder[]>(`/vendors/${vendorId}/purchase-orders`, headers())).data;
+}
+

@@ -78,5 +78,12 @@ class VendorService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "NOT_FOUND", "message": "Vendor not found"},
             )
-        # For Phase 1 (no invoices/payments), outstanding payables is 0.00
-        return 0.00
+        
+        from sqlalchemy import select, func
+        from app.modules.purchase_orders.models import PurchaseOrder
+        stmt = select(func.coalesce(func.sum(PurchaseOrder.remaining_amount), 0.0)).where(
+            PurchaseOrder.vendor_id == vendor_id,
+            PurchaseOrder.company_id == company_id,
+            PurchaseOrder.deleted_at.is_(None)
+        )
+        return float(self.db.scalar(stmt) or 0.0)

@@ -448,3 +448,121 @@ export async function createAdjustment(payload: {
   const res = await client.post<LedgerItem>("/inventory/adjustments", payload, headers());
   return res.data;
 }
+
+// ── Purchase Orders ──────────────────────────────────────────────────
+export interface POItem {
+  id: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productUom: string;
+  hsnSacCode: string;
+  quantity: number;
+  unitPrice: number;
+  gstRate: number;
+  quantityReceived: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  companyId: string;
+  vendorId: string;
+  vendorName: string;
+  poNumber: string;
+  poDate: string;
+  status: "draft" | "sent" | "partially_received" | "received";
+  notes: string | null;
+  outstandingAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  items: POItem[];
+  createdAt: string;
+  updatedAt: string;
+  subtotal: number;
+  gstTotal: number;
+  totalAmount: number;
+  receiptHistory?: POReceiptHistory[];
+}
+
+export interface POReceiptHistory {
+  id: string;
+  productName: string;
+  productSku: string;
+  quantityReceived: number;
+  receivedBy: string;
+  receivedAt: string;
+  reason: string | null;
+}
+
+export interface POListResponse {
+  data: PurchaseOrder[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export async function listPurchaseOrders(
+  page: number,
+  limit: number,
+  status?: string,
+  search?: string
+): Promise<POListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (status) params.append("status", status);
+  if (search) params.append("search", search);
+  const res = await client.get<POListResponse>(`/purchase-orders?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getPurchaseOrder(id: string): Promise<PurchaseOrder> {
+  const res = await client.get<PurchaseOrder>(`/purchase-orders/${id}`, headers());
+  return res.data;
+}
+
+export async function createPurchaseOrder(payload: {
+  vendorId: string;
+  notes?: string | null;
+  items: { productId: string; quantity: number; unitPrice: number }[];
+}): Promise<PurchaseOrder> {
+  const res = await client.post<PurchaseOrder>("/purchase-orders", payload, headers());
+  return res.data;
+}
+
+export async function updatePurchaseOrder(
+  id: string,
+  payload: {
+    vendorId: string;
+    notes?: string | null;
+    items: { productId: string; quantity: number; unitPrice: number }[];
+  }
+): Promise<PurchaseOrder> {
+  const res = await client.put<PurchaseOrder>(`/purchase-orders/${id}`, payload, headers());
+  return res.data;
+}
+
+export async function deletePurchaseOrder(id: string): Promise<void> {
+  await client.delete(`/purchase-orders/${id}`, headers());
+}
+
+export async function sendPurchaseOrder(id: string): Promise<PurchaseOrder> {
+  const res = await client.post<PurchaseOrder>(`/purchase-orders/${id}/send`, {}, headers());
+  return res.data;
+}
+
+export async function receiveGoods(
+  id: string,
+  items: { productId: string; quantityReceived: number }[]
+): Promise<PurchaseOrder> {
+  const res = await client.post<PurchaseOrder>(`/purchase-orders/${id}/receive`, { items }, headers());
+  return res.data;
+}
+
+export async function getPoPdf(id: string): Promise<any> {
+  // Mobile app downloading/viewing PDF - usually handled via base64 or blob depending on Expo DocumentPicker / FileSystem
+  const res = await client.get(`/purchase-orders/${id}/pdf`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return res.data;
+}
+

@@ -26,7 +26,7 @@ from app.modules.auth.schemas import (
     UserCompanyResponse,
 )
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(schemes=["bcrypt_sha256"], deprecated="auto")
 MAX_FAILED_LOGIN_ATTEMPTS = 5
 ACCOUNT_LOCK_DURATION = timedelta(minutes=15)
 OTP_EXPIRY = timedelta(minutes=10)

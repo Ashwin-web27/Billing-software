@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status, Query
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -15,11 +15,11 @@ def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     db: Session = Depends(get_db),
 ) -> AuthenticatedUser:
-    token_str = None
-    if credentials and credentials.scheme.lower() == "bearer":
-        token_str = credentials.credentials
-    elif token:
-        token_str = token
+    token_str = (
+        credentials.credentials
+        if credentials and credentials.scheme.lower() == "bearer"
+        else None
+    )
 
     if not token_str:
         raise HTTPException(
@@ -27,7 +27,7 @@ def get_current_user(
             detail={"code": "UNAUTHORIZED", "message": "Missing or invalid access token"},
         )
     try:
-        token_user = AuthService.decode_access_token(credentials.credentials)
+        token_user = AuthService.decode_access_token(token_str)
         return AuthService(db).validate_access_session(token_user)
     except TokenExpiredError as exc:
         raise HTTPException(

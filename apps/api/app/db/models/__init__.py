@@ -8,6 +8,7 @@ from app.db.models.vendor import Vendor
 from app.db.models.product import Product
 from app.db.models.tax_rate import TaxRate
 from app.modules.inventory.models import StockLedger
+from app.modules.purchase_orders.models import PurchaseOrder, POItem
 
 __all__ = [
     "User",
@@ -20,4 +21,6 @@ __all__ = [
     "Product",
     "TaxRate",
     "StockLedger",
+    "PurchaseOrder",
+    "POItem",
 ]

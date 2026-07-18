@@ -22,6 +22,7 @@ import {
   UserCheck,
   Percent,
   Archive,
+  FileText,
 } from "lucide-react-native";
 
 import { useAuthStore } from "./src/modules/auth/store";
@@ -36,6 +37,7 @@ import { TaxConfigScreen } from "./src/modules/company/screens/TaxConfigScreen";
 import { DashboardScreen } from "./src/modules/dashboard/screens/DashboardScreen";
 import { UsersScreen } from "./src/modules/users/screens/UsersScreen";
 import { InventoryScreen } from "./src/modules/inventory/screens/InventoryScreen";
+import { PurchaseOrdersScreen } from "./src/modules/purchase_orders/screens/PurchaseOrdersScreen";
 
 export default function App() {
   const { session, loading, loadStoredSession, clearSession } = useAuthStore();
@@ -45,7 +47,7 @@ export default function App() {
   const isAdmin = session?.activeCompany?.role === "admin";
 
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "switcher" | "customers" | "vendors" | "products" | "inventory" | "settings" | "taxes" | "users"
+    "dashboard" | "switcher" | "customers" | "vendors" | "purchase_orders" | "products" | "inventory" | "settings" | "taxes" | "users"
   >(() => {
     return (isAdmin || permissions.includes("dashboard")) ? "dashboard" : "switcher";
   });
@@ -65,7 +67,10 @@ export default function App() {
     const available = ["switcher"];
     if (currentIsAdmin || currentPermissions.includes("dashboard")) available.push("dashboard");
     if (currentIsAdmin || currentPermissions.includes("customers")) available.push("customers");
-    if (currentIsAdmin || currentPermissions.includes("vendors")) available.push("vendors");
+    if (currentIsAdmin || currentPermissions.includes("vendors")) {
+      available.push("vendors");
+      available.push("purchase_orders");
+    }
     if (currentIsAdmin || currentPermissions.includes("products")) {
       available.push("products");
       available.push("inventory");
@@ -128,6 +133,9 @@ export default function App() {
         )}
         {activeTab === "vendors" && (isAdmin || permissions.includes("vendors")) && (
           <VendorsScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
+        {activeTab === "purchase_orders" && (isAdmin || permissions.includes("vendors")) && (
+          <PurchaseOrdersScreen onOpenMenu={() => setMenuOpen(true)} />
         )}
         {activeTab === "products" && (isAdmin || permissions.includes("products")) && (
           <ProductsScreen onOpenMenu={() => setMenuOpen(true)} />
@@ -294,6 +302,24 @@ export default function App() {
                         style={[styles.drawerItemText, activeTab === "vendors" && styles.drawerItemTextActive]}
                       >
                         Vendors
+                      </Text>
+                      <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                    </TouchableOpacity>
+                  )}
+
+                  {(isAdmin || permissions.includes("vendors")) && (
+                    <TouchableOpacity
+                      style={[styles.drawerItem, activeTab === "purchase_orders" && styles.drawerItemActive]}
+                      onPress={() => {
+                        setActiveTab("purchase_orders");
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <FileText color={activeTab === "purchase_orders" ? "#2563EB" : "#64748B"} size={18} />
+                      <Text
+                        style={[styles.drawerItemText, activeTab === "purchase_orders" && styles.drawerItemTextActive]}
+                      >
+                        Purchase Orders
                       </Text>
                       <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
                     </TouchableOpacity>

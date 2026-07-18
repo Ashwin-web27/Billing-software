@@ -25,6 +25,7 @@ import { TaxRatesPage } from "../../company/TaxRatesPage";
 import { DashboardSummary } from "../../dashboard/DashboardSummary";
 import { UsersPage } from "../../users/UsersPage";
 import { InventoryPage } from "../../inventory/InventoryPage";
+import { PurchaseOrdersPage } from "../../purchase_orders/PurchaseOrdersPage";
 
 function getRoleBadgeClass(role: string) {
   switch (role) {
@@ -59,7 +60,10 @@ export function DashboardPage() {
     const available = ["switcher"];
     if (currentIsAdmin || currentPermissions.includes("dashboard")) available.push("dashboard");
     if (currentIsAdmin || currentPermissions.includes("customers")) available.push("customers");
-    if (currentIsAdmin || currentPermissions.includes("vendors")) available.push("vendors");
+    if (currentIsAdmin || currentPermissions.includes("vendors")) {
+      available.push("vendors");
+      available.push("purchase_orders");
+    }
     if (currentIsAdmin || currentPermissions.includes("products")) {
       available.push("products");
       available.push("inventory");
@@ -297,6 +301,7 @@ export function DashboardPage() {
 
       {activeTab === "customers" && <CustomersPage />}
       {activeTab === "vendors" && <VendorsPage />}
+      {activeTab === "purchase_orders" && <PurchaseOrdersPage />}
       {activeTab === "products" && <ProductsPage />}
       {activeTab === "inventory" && <InventoryPage />}
       {activeTab === "settings" && <CompanyPage />}
