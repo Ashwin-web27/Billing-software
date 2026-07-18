@@ -24,3 +24,4 @@ pytest==8.4.1
 httpx==0.28.1
 
 uuid6==2025.0.1
+reportlab==5
