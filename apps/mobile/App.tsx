@@ -23,6 +23,9 @@ import {
   Percent,
   Archive,
   FileText,
+  BookOpen,
+  Barcode,
+  BarChart2,
 } from "lucide-react-native";
 
 import { useAuthStore } from "./src/modules/auth/store";
@@ -30,6 +33,7 @@ import { LoginScreen } from "./src/modules/auth/screens/LoginScreen";
 import { RegisterScreen } from "./src/modules/auth/screens/RegisterScreen";
 import { CompanySwitcherScreen } from "./src/modules/auth/screens/CompanySwitcherScreen";
 import { CustomersScreen } from "./src/modules/customers/screens/CustomersScreen";
+import { KhataScreen } from "./src/modules/khata/screens/KhataScreen";
 import { VendorsScreen } from "./src/modules/vendors/screens/VendorsScreen";
 import { ProductsScreen } from "./src/modules/products/screens/ProductsScreen";
 import { SettingsScreen } from "./src/modules/company/screens/SettingsScreen";
@@ -38,6 +42,11 @@ import { DashboardScreen } from "./src/modules/dashboard/screens/DashboardScreen
 import { UsersScreen } from "./src/modules/users/screens/UsersScreen";
 import { InventoryScreen } from "./src/modules/inventory/screens/InventoryScreen";
 import { PurchaseOrdersScreen } from "./src/modules/purchase_orders/screens/PurchaseOrdersScreen";
+import { QuotationsScreen } from "./src/modules/quotations/screens/QuotationsScreen";
+import { InvoicesScreen } from "./src/modules/invoices/screens/InvoicesScreen";
+import { EwayBillScreen } from "./src/modules/eway_bill/screens/EwayBillScreen";
+import { BarcodeScreen } from "./src/modules/barcode/screens/BarcodeScreen";
+import { ReportsScreen } from "./src/modules/reports/screens/ReportsScreen";
 
 export default function App() {
   const { session, loading, loadStoredSession, clearSession } = useAuthStore();
@@ -47,12 +56,13 @@ export default function App() {
   const isAdmin = session?.activeCompany?.role === "admin";
 
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "switcher" | "customers" | "vendors" | "purchase_orders" | "products" | "inventory" | "settings" | "taxes" | "users"
+    "dashboard" | "switcher" | "customers" | "khata" | "quotations" | "invoices" | "vendors" | "purchase_orders" | "products" | "inventory" | "settings" | "taxes" | "users" | "eway_bill" | "barcode" | "reports"
   >(() => {
     return (isAdmin || permissions.includes("dashboard")) ? "dashboard" : "switcher";
   });
   
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navInvoiceId, setNavInvoiceId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     loadStoredSession();
@@ -66,7 +76,14 @@ export default function App() {
     
     const available = ["switcher"];
     if (currentIsAdmin || currentPermissions.includes("dashboard")) available.push("dashboard");
-    if (currentIsAdmin || currentPermissions.includes("customers")) available.push("customers");
+    if (currentIsAdmin || currentPermissions.includes("customers")) {
+      available.push("customers");
+      available.push("khata");
+      available.push("quotations");
+      available.push("invoices");
+      available.push("eway_bill");
+      available.push("reports");
+    }
     if (currentIsAdmin || currentPermissions.includes("vendors")) {
       available.push("vendors");
       available.push("purchase_orders");
@@ -74,6 +91,7 @@ export default function App() {
     if (currentIsAdmin || currentPermissions.includes("products")) {
       available.push("products");
       available.push("inventory");
+      available.push("barcode");
     }
     if (currentIsAdmin || currentPermissions.includes("settings")) {
       available.push("settings");
@@ -131,6 +149,31 @@ export default function App() {
         {activeTab === "customers" && (isAdmin || permissions.includes("customers")) && (
           <CustomersScreen onOpenMenu={() => setMenuOpen(true)} />
         )}
+        {activeTab === "khata" && (isAdmin || permissions.includes("customers")) && (
+          <KhataScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
+        {activeTab === "quotations" && (isAdmin || permissions.includes("customers")) && (
+          <QuotationsScreen
+            onOpenMenu={() => setMenuOpen(true)}
+            onNavigateToInvoice={(invoiceId) => {
+              setNavInvoiceId(invoiceId);
+              setActiveTab("invoices");
+            }}
+          />
+        )}
+        {activeTab === "invoices" && (isAdmin || permissions.includes("customers")) && (
+          <InvoicesScreen
+            onOpenMenu={() => setMenuOpen(true)}
+            initialInvoiceId={navInvoiceId}
+            onClearInitialInvoiceId={() => setNavInvoiceId(undefined)}
+          />
+        )}
+        {activeTab === "eway_bill" && (isAdmin || permissions.includes("customers")) && (
+          <EwayBillScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
+        {activeTab === "reports" && (isAdmin || permissions.includes("customers")) && (
+          <ReportsScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
         {activeTab === "vendors" && (isAdmin || permissions.includes("vendors")) && (
           <VendorsScreen onOpenMenu={() => setMenuOpen(true)} />
         )}
@@ -139,6 +182,9 @@ export default function App() {
         )}
         {activeTab === "products" && (isAdmin || permissions.includes("products")) && (
           <ProductsScreen onOpenMenu={() => setMenuOpen(true)} />
+        )}
+        {activeTab === "barcode" && (isAdmin || permissions.includes("products")) && (
+          <BarcodeScreen onOpenMenu={() => setMenuOpen(true)} />
         )}
         {activeTab === "inventory" && (isAdmin || permissions.includes("products")) && (
           <InventoryScreen onOpenMenu={() => setMenuOpen(true)} />
@@ -272,21 +318,103 @@ export default function App() {
                   <Text style={styles.drawerGroupTitle}>Features</Text>
 
                   {(isAdmin || permissions.includes("customers")) && (
-                    <TouchableOpacity
-                      style={[styles.drawerItem, activeTab === "customers" && styles.drawerItemActive]}
-                      onPress={() => {
-                        setActiveTab("customers");
-                        setMenuOpen(false);
-                      }}
-                    >
-                      <Users color={activeTab === "customers" ? "#2563EB" : "#64748B"} size={18} />
-                      <Text
-                        style={[styles.drawerItemText, activeTab === "customers" && styles.drawerItemTextActive]}
+                    <>
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "customers" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("customers");
+                          setMenuOpen(false);
+                        }}
                       >
-                        Customers
-                      </Text>
-                      <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
-                    </TouchableOpacity>
+                        <Users color={activeTab === "customers" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "customers" && styles.drawerItemTextActive]}
+                        >
+                          Customers
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "khata" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("khata");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <BookOpen color={activeTab === "khata" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "khata" && styles.drawerItemTextActive]}
+                        >
+                          Khata Ledger
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "quotations" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("quotations");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <FileText color={activeTab === "quotations" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "quotations" && styles.drawerItemTextActive]}
+                        >
+                          Quotations
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "invoices" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("invoices");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <FileText color={activeTab === "invoices" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "invoices" && styles.drawerItemTextActive]}
+                        >
+                          Invoices
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "eway_bill" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("eway_bill");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <Truck color={activeTab === "eway_bill" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "eway_bill" && styles.drawerItemTextActive]}
+                        >
+                          E-Way Bills
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "reports" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("reports");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <BarChart2 color={activeTab === "reports" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "reports" && styles.drawerItemTextActive]}
+                        >
+                          Reports
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+                    </>
                   )}
 
                   {(isAdmin || permissions.includes("vendors")) && (
@@ -339,6 +467,21 @@ export default function App() {
                           style={[styles.drawerItemText, activeTab === "products" && styles.drawerItemTextActive]}
                         >
                           Products
+                        </Text>
+                        <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.drawerItem, activeTab === "barcode" && styles.drawerItemActive]}
+                        onPress={() => {
+                          setActiveTab("barcode");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <Barcode color={activeTab === "barcode" ? "#2563EB" : "#64748B"} size={18} />
+                        <Text
+                          style={[styles.drawerItemText, activeTab === "barcode" && styles.drawerItemTextActive]}
+                        >
+                          Barcodes
                         </Text>
                         <ChevronRight color="#CBD5E1" size={14} style={{ marginLeft: "auto" }} />
                       </TouchableOpacity>

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -13,13 +13,14 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    token: Annotated[str | None, Query()] = None,
     db: Session = Depends(get_db),
 ) -> AuthenticatedUser:
-    token_str = (
-        credentials.credentials
-        if credentials and credentials.scheme.lower() == "bearer"
-        else None
-    )
+    token_str = None
+    if credentials and credentials.scheme.lower() == "bearer":
+        token_str = credentials.credentials
+    elif token:
+        token_str = token
 
     if not token_str:
         raise HTTPException(

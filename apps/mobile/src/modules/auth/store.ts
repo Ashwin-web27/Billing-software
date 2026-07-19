@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+import axios from "axios";
 
 export interface Session {
   accessToken: string;
@@ -65,7 +67,24 @@ export const useAuthStore = create<AuthState>((set) => ({
           parsed.user &&
           typeof parsed.user.name === "string"
         ) {
-          set({ session: parsed, loading: false });
+          try {
+            const BASE_URL = Platform.select({
+              android: "http://192.168.1.7:8000",
+              default: "http://localhost:8000",
+            });
+            await axios.get(`${BASE_URL}/company`, {
+              headers: { Authorization: `Bearer ${parsed.accessToken}` },
+              timeout: 5000,
+            });
+            set({ session: parsed, loading: false });
+          } catch (err: any) {
+            if (err.response?.status === 401) {
+              await SecureStore.deleteItemAsync(storageKey);
+              set({ session: null, loading: false });
+            } else {
+              set({ session: parsed, loading: false });
+            }
+          }
         } else {
           // Stored session is incomplete or corrupt; delete to allow fresh sign-in
           await SecureStore.deleteItemAsync(storageKey);
@@ -79,3 +98,4 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 }));
+

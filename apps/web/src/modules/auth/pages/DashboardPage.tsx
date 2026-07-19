@@ -27,6 +27,13 @@ import { UsersPage } from "../../users/UsersPage";
 import { InventoryPage } from "../../inventory/InventoryPage";
 import { PurchaseOrdersPage } from "../../purchase_orders/PurchaseOrdersPage";
 import { ProductionPage } from "../../production/ProductionPage";
+import { QuotationsPage } from "../../quotations/QuotationsPage";
+import { InvoicesPage } from "../../invoices/InvoicesPage";
+import { KhataPage } from "../../khata/KhataPage";
+import { ReportsPage } from "../../reports/ReportsPage";
+import { GSTReportsPage } from "../../gst/GSTReportsPage";
+import { BarcodePage } from "../../barcode/BarcodePage";
+import { EwayBillPage } from "../../eway_bill/EwayBillPage";
 
 function getRoleBadgeClass(role: string) {
   switch (role) {
@@ -52,6 +59,20 @@ export function DashboardPage() {
     return (isAdmin || permissions.includes("dashboard")) ? "dashboard" : "switcher";
   });
 
+  useEffect(() => {
+    const handleSwitchTab = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tab: string; invoiceId?: string }>;
+      if (customEvent.detail?.tab) {
+        setActiveTab(customEvent.detail.tab);
+        if (customEvent.detail.invoiceId) {
+          sessionStorage.setItem("select_invoice_id", customEvent.detail.invoiceId);
+        }
+      }
+    };
+    window.addEventListener("switch-tab", handleSwitchTab);
+    return () => window.removeEventListener("switch-tab", handleSwitchTab);
+  }, []);
+
   // Dynamically update active tab if current tab is no longer permitted after company switch
   useEffect(() => {
     if (!session) return;
@@ -60,7 +81,11 @@ export function DashboardPage() {
     
     const available = ["switcher"];
     if (currentIsAdmin || currentPermissions.includes("dashboard")) available.push("dashboard");
-    if (currentIsAdmin || currentPermissions.includes("customers")) available.push("customers");
+    if (currentIsAdmin || currentPermissions.includes("customers")) {
+      available.push("customers");
+      available.push("khata");
+      available.push("quotations");
+    }
     if (currentIsAdmin || currentPermissions.includes("vendors")) {
       available.push("vendors");
       available.push("purchase_orders");
@@ -302,11 +327,18 @@ export function DashboardPage() {
       )}
 
       {activeTab === "customers" && <CustomersPage />}
+      {activeTab === "khata" && <KhataPage />}
+      {activeTab === "quotations" && <QuotationsPage />}
+      {activeTab === "invoices" && <InvoicesPage />}
       {activeTab === "vendors" && <VendorsPage />}
       {activeTab === "purchase_orders" && <PurchaseOrdersPage />}
       {activeTab === "production" && <ProductionPage />}
       {activeTab === "products" && <ProductsPage />}
       {activeTab === "inventory" && <InventoryPage />}
+      {activeTab === "reports" && <ReportsPage />}
+      {activeTab === "gst" && <GSTReportsPage />}
+      {activeTab === "barcode" && <BarcodePage />}
+      {activeTab === "eway_bill" && <EwayBillPage />}
       {activeTab === "settings" && <CompanyPage />}
       {activeTab === "taxes" && <TaxRatesPage />}
       {activeTab === "users" && <UsersPage />}

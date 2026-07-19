@@ -23,9 +23,15 @@ class Settings(BaseSettings):
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
     smtp_user: str | None = None
+    smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_secure: bool = False
+    smtp_tls: bool = True
     email_from: str = "Ledgerly <noreply@ledgerly.com>"
+
+    whatsapp_phone_number: str = "9175708031"
+    whatsapp_api_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",

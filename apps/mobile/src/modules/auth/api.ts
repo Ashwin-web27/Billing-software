@@ -176,6 +176,11 @@ export async function deleteCustomer(id: string): Promise<void> {
   await client.delete(`/customers/${id}`, headers());
 }
 
+export async function getCustomer(id: string): Promise<Customer> {
+  const res = await client.get<Customer>(`/customers/${id}`, headers());
+  return res.data;
+}
+
 // ── Vendors ──────────────────────────────────────────────────────────
 export interface Vendor {
   id: string;
@@ -290,12 +295,35 @@ export async function deleteProduct(id: string): Promise<void> {
   await client.delete(`/products/${id}`, headers());
 }
 
+export async function searchProducts(barcode?: string, q?: string): Promise<Product[]> {
+  const params = new URLSearchParams();
+  if (barcode) params.append("barcode", barcode);
+  if (q) params.append("q", q);
+  const res = await client.get<Product[]>(`/products/search?${params.toString()}`, headers());
+  return res.data;
+}
+
 export function getBarcodeUrl(id: string): string {
   const token = useAuthStore.getState().session?.accessToken;
   return `${BASE_URL}/products/${id}/barcode?token=${token}`;
 }
 export function getApiFailure(err: any): string {
-  return err.response?.data?.detail?.message || err.message || "Request failed";
+  const detail = err.response?.data?.detail;
+  if (typeof detail === "string") {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d: any) => {
+        const field = d.loc && d.loc.length > 0 ? d.loc[d.loc.length - 1] : "";
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .join(", ");
+  }
+  if (detail?.message) {
+    return detail.message;
+  }
+  return err.response?.data?.message || err.message || "Request failed";
 }
 
 export interface DashboardSummary {
@@ -514,6 +542,149 @@ export async function listPurchaseOrders(
   return res.data;
 }
 
+export async function listVendorPurchaseOrders(vendorId: string): Promise<PurchaseOrder[]> {
+  const res = await client.get<PurchaseOrder[]>(`/vendors/${vendorId}/purchase-orders`, headers());
+  return res.data;
+}
+
+// ── Quotations ───────────────────────────────────────────────────────
+export interface QuotationItem {
+  id: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productUom: string;
+  hsnSacCode: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  gstRate: number;
+  taxAmount: number;
+  total: number;
+}
+
+export interface Quotation {
+  id: string;
+  companyId: string;
+  customerId: string;
+  customerName: string;
+  quotationNumber: string;
+  quotationDate: string;
+  expiryDate: string | null;
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  placeOfSupply: string;
+  status: "draft" | "sent" | "accepted" | "rejected" | "expired" | "converted";
+  notes: string | null;
+  items: QuotationItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuotationListResponse {
+  data: Quotation[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export interface QuotationInput {
+  customerId: string;
+  quotationDate: string;
+  expiryDate: string | null;
+  placeOfSupply: string;
+  notes?: string | null;
+  items: {
+    productId: string;
+    quantity: number;
+    unitPrice: number;
+    discount?: number;
+  }[];
+}
+
+export interface InvoiceItem {
+  id: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  productUom: string;
+  hsnSacCode: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  gstRate: number;
+  taxAmount: number;
+  total: number;
+}
+
+export async function listQuotations(
+  page: number,
+  limit: number,
+  status?: string,
+  search?: string
+): Promise<QuotationListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (status) params.append("status", status);
+  if (search) params.append("search", search);
+  const res = await client.get<QuotationListResponse>(`/quotations?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getQuotation(id: string): Promise<Quotation> {
+  const res = await client.get<Quotation>(`/quotations/${id}`, headers());
+  return res.data;
+}
+
+export async function createQuotation(payload: QuotationInput): Promise<Quotation> {
+  const res = await client.post<Quotation>("/quotations", payload, headers());
+  return res.data;
+}
+
+export async function updateQuotation(id: string, payload: QuotationInput): Promise<Quotation> {
+  const res = await client.put<Quotation>(`/quotations/${id}`, payload, headers());
+  return res.data;
+}
+
+export async function deleteQuotation(id: string): Promise<void> {
+  await client.delete(`/quotations/${id}`, headers());
+}
+
+export async function sendQuotation(id: string, channel: "email" | "whatsapp"): Promise<Quotation> {
+  const res = await client.post<Quotation>(`/quotations/${id}/send`, { channel }, headers());
+  return res.data;
+}
+
+export async function acceptQuotation(id: string): Promise<Quotation> {
+  const res = await client.post<Quotation>(`/quotations/${id}/accept`, {}, headers());
+  return res.data;
+}
+
+export async function rejectQuotation(id: string): Promise<Quotation> {
+  const res = await client.post<Quotation>(`/quotations/${id}/reject`, {}, headers());
+  return res.data;
+}
+
+export async function duplicateQuotation(id: string): Promise<Quotation> {
+  const res = await client.post<Quotation>(`/quotations/${id}/duplicate`, {}, headers());
+  return res.data;
+}
+
+export async function convertQuotationToInvoice(id: string): Promise<Invoice> {
+  const res = await client.post<Invoice>(`/quotations/${id}/convert`, {}, headers());
+  return res.data;
+}
+
+export async function getQuotationPdf(id: string): Promise<any> {
+  const res = await client.get(`/quotations/${id}/pdf`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return res.data;
+}
+
 export async function getPurchaseOrder(id: string): Promise<PurchaseOrder> {
   const res = await client.get<PurchaseOrder>(`/purchase-orders/${id}`, headers());
   return res.data;
@@ -565,4 +736,562 @@ export async function getPoPdf(id: string): Promise<any> {
   });
   return res.data;
 }
+
+// ── Invoices ──────────────────────────────────────────────────────────
+export interface Invoice {
+  id: string;
+  customerId: string;
+  customerName: string;
+  quotationId: string | null;
+  invoiceNumber: string | null;
+  invoiceDate: string;
+  dueDate: string;
+  status: "draft" | "finalized" | "partially_paid" | "paid" | "overdue";
+  placeOfSupply: string;
+  subtotal: number;
+  discount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  notes: string | null;
+  items: InvoiceItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoiceListResponse {
+  data: Invoice[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export interface InvoiceInput {
+  customerId: string;
+  invoiceDate: string;
+  dueDate: string;
+  placeOfSupply: string;
+  notes?: string | null;
+  items: {
+    productId: string;
+    quantity: number;
+    unitPrice: number;
+    discount?: number;
+  }[];
+}
+
+export async function listInvoices(
+  page: number,
+  limit: number,
+  status?: string,
+  search?: string
+): Promise<InvoiceListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (status) params.append("status", status);
+  if (search) params.append("search", search);
+  const res = await client.get<InvoiceListResponse>(`/invoices?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getInvoice(id: string): Promise<Invoice> {
+  const res = await client.get<Invoice>(`/invoices/${id}`, headers());
+  return res.data;
+}
+
+export async function createInvoice(payload: InvoiceInput): Promise<Invoice> {
+  const res = await client.post<Invoice>("/invoices", payload, headers());
+  return res.data;
+}
+
+export async function updateInvoice(id: string, payload: InvoiceInput): Promise<Invoice> {
+  const res = await client.put<Invoice>(`/invoices/${id}`, payload, headers());
+  return res.data;
+}
+
+export async function deleteInvoice(id: string): Promise<void> {
+  await client.delete(`/invoices/${id}`, headers());
+}
+
+export async function finalizeInvoice(id: string): Promise<Invoice> {
+  const res = await client.post<Invoice>(`/invoices/${id}/finalize`, {}, headers());
+  return res.data;
+}
+
+export async function getInvoicePdf(id: string): Promise<any> {
+  const res = await client.get(`/invoices/${id}/pdf`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+export async function sendInvoiceEmail(id: string): Promise<void> {
+  await client.post(`/invoices/${id}/send-email`, {}, headers());
+}
+
+export async function sendInvoiceWhatsapp(id: string): Promise<void> {
+  await client.post(`/invoices/${id}/send-whatsapp`, {}, headers());
+}
+
+export async function sendNotification(payload: {
+  channel: "email" | "whatsapp";
+  recipient: string;
+  document_type: string;
+  document_id: string;
+}): Promise<void> {
+  await client.post("/notifications/send", payload, headers());
+}
+
+export async function listOutstandingInvoices(page: number, limit: number): Promise<InvoiceListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  const res = await client.get<InvoiceListResponse>(`/invoices/outstanding?${params.toString()}`, headers());
+  return res.data;
+}
+
+// ==========================
+// Payments API
+// ==========================
+export interface Payment {
+  id: string;
+  invoiceId: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNo?: string;
+  createdAt: string;
+}
+
+export interface PaymentInput {
+  invoiceId: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNo?: string;
+}
+
+export async function recordPayment(payload: PaymentInput): Promise<Payment> {
+  const res = await client.post<Payment>("/payments", payload, headers());
+  return res.data;
+}
+
+export async function listInvoicePayments(invoiceId: string): Promise<Payment[]> {
+  const res = await client.get<Payment[]>(`/payments/invoice/${invoiceId}`, headers());
+  return res.data;
+}
+
+// ==========================
+// Invoice Returns API
+// ==========================
+export interface InvoiceReturnItemInput {
+  productId: string;
+  quantity: number;
+}
+
+export interface InvoiceReturnInput {
+  invoiceId: string;
+  returnDate: string;
+  returnType: "saleable" | "defective";
+  items: InvoiceReturnItemInput[];
+  notes?: string;
+}
+
+export interface InvoiceReturnItem {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  gstRate: number;
+  taxAmount: number;
+  total: number;
+}
+
+export interface InvoiceReturn {
+  id: string;
+  invoiceId: string;
+  returnNumber: string;
+  returnDate: string;
+  returnType: "saleable" | "defective";
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  notes?: string;
+  items: InvoiceReturnItem[];
+  createdAt: string;
+}
+
+export async function createInvoiceReturn(payload: InvoiceReturnInput): Promise<InvoiceReturn> {
+  const res = await client.post<InvoiceReturn>("/invoice-returns", payload, headers());
+  return res.data;
+}
+
+export async function listInvoiceReturns(invoiceId?: string): Promise<InvoiceReturn[]> {
+  const url = invoiceId ? `/invoice-returns/invoice/${invoiceId}` : "/invoice-returns";
+  const res = await client.get<InvoiceReturn[]>(url, headers());
+  return res.data;
+}
+
+// ==========================
+// Credit Notes API
+// ==========================
+export interface CreditNoteInput {
+  customerId: string;
+  invoiceId?: string;
+  creditNoteDate: string;
+  totalAmount: number;
+  notes?: string;
+}
+
+export interface ApplyCreditNoteInput {
+  invoiceId: string;
+  amount: number;
+}
+
+export interface CreditNote {
+  id: string;
+  customerId: string;
+  invoiceId?: string;
+  invoiceReturnId?: string;
+  creditNoteNumber: string;
+  creditNoteDate: string;
+  type: "return" | "overpayment" | "manual";
+  status: "open" | "partially_applied" | "fully_applied";
+  totalAmount: number;
+  appliedAmount: number;
+  balanceAmount: number;
+  notes?: string;
+  createdAt: string;
+}
+
+export async function createCreditNote(payload: CreditNoteInput): Promise<CreditNote> {
+  const res = await client.post<CreditNote>("/credit-notes", payload, headers());
+  return res.data;
+}
+
+export async function applyCreditNote(creditNoteId: string, payload: ApplyCreditNoteInput): Promise<CreditNote> {
+  const res = await client.post<CreditNote>(`/credit-notes/${creditNoteId}/apply`, payload, headers());
+  return res.data;
+}
+
+export async function listCreditNotes(): Promise<CreditNote[]> {
+  const res = await client.get<CreditNote[]>("/credit-notes", headers());
+  return res.data;
+}
+
+// ==========================
+// Debit Notes API
+// ==========================
+export interface DebitNoteInput {
+  customerId: string;
+  invoiceId?: string;
+  debitNoteDate: string;
+  reason: "freight" | "packing" | "penalty" | "correction" | "other";
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  notes?: string;
+}
+
+export interface DebitNote {
+  id: string;
+  customerId: string;
+  invoiceId?: string;
+  debitNoteNumber: string;
+  debitNoteDate: string;
+  reason: string;
+  subtotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  notes?: string;
+  createdAt: string;
+}
+
+export async function createDebitNote(payload: DebitNoteInput): Promise<DebitNote> {
+  const res = await client.post<DebitNote>("/debit-notes", payload, headers());
+  return res.data;
+}
+
+export async function listDebitNotes(): Promise<DebitNote[]> {
+  const res = await client.get<DebitNote[]>("/debit-notes", headers());
+  return res.data;
+}
+
+// ==========================
+// Khata Ledger API
+// ==========================
+export interface KhataEntry {
+  id: string;
+  companyId: string;
+  customerId: string;
+  entryType: "opening_balance" | "invoice" | "payment" | "credit_note" | "credit_note_applied" | "debit_note" | "adjustment";
+  amount: number;
+  entryDate: string;
+  referenceType?: string;
+  referenceId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KhataLedgerResponse {
+  entries: KhataEntry[];
+  openingBalance: number;
+  closingBalance: number;
+  totalDebit: number;
+  totalCredit: number;
+}
+
+export async function getKhataLedger(customerId: string, startDate?: string, endDate?: string): Promise<KhataLedgerResponse> {
+  const params = new URLSearchParams();
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+  const res = await client.get<KhataLedgerResponse>(`/khata/customer/${customerId}?${params.toString()}`, headers());
+  return res.data;
+}
+
+// ==========================
+// Barcode APIs
+// ==========================
+export function getBarcodePreviewUrl(productId: string): string {
+  const baseUrl = BASE_URL ?? "http://localhost:8000";
+  const token = useAuthStore.getState().session?.accessToken;
+  return `${baseUrl}/barcode/preview/${productId}?token=${token}`;
+}
+
+export async function generateBarcodePdf(payload: {
+  items: { productId: string; quantity: number }[];
+  columns: number;
+}): Promise<Blob> {
+  const res = await client.post("/barcode/generate", payload, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+// ==========================
+// E-Way Bill APIs
+// ==========================
+export interface EwayBill {
+  id: string;
+  companyId: string;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  customerName: string | null;
+  ewayBillNumber: string | null;
+  status: string;
+  vehicleNumber: string;
+  transporterName: string | null;
+  transporterId: string | null;
+  distanceKm: number;
+  generatedAt: string;
+  validUntil: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EwayBillListResponse {
+  data: EwayBill[];
+  meta: { page: number; limit: number; total: number };
+}
+
+export async function listEwayBills(
+  page: number,
+  limit: number,
+  status?: string,
+  search?: string
+): Promise<EwayBillListResponse> {
+  const params = new URLSearchParams();
+  params.append("page", String(page));
+  params.append("limit", String(limit));
+  if (status) params.append("status", status);
+  if (search) params.append("search", search);
+  const res = await client.get<EwayBillListResponse>(`/eway-bills?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getEwayBill(id: string): Promise<EwayBill> {
+  const res = await client.get<EwayBill>(`/eway-bills/${id}`, headers());
+  return res.data;
+}
+
+export async function createEwayBill(payload: {
+  invoiceId: string;
+  vehicleNumber: string;
+  transporterName?: string;
+  transporterId?: string;
+  distanceKm: number;
+}): Promise<EwayBill> {
+  const res = await client.post<EwayBill>("/eway-bills", payload, headers());
+  return res.data;
+}
+
+export async function cancelEwayBill(id: string, reason: string): Promise<EwayBill> {
+  const res = await client.post<EwayBill>(`/eway-bills/${id}/cancel`, { reason }, headers());
+  return res.data;
+}
+
+export async function updateEwayBillVehicle(id: string, vehicleNumber: string): Promise<EwayBill> {
+  const res = await client.put<EwayBill>(`/eway-bills/${id}/vehicle?vehicleNumber=${encodeURIComponent(vehicleNumber)}`, {}, headers());
+  return res.data;
+}
+
+// ==========================
+// Reports APIs
+// ==========================
+export interface SalesReportRow {
+  period: string;
+  invoiceCount: number;
+  subtotal: number;
+  discount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  paidAmount: number;
+  outstanding: number;
+}
+
+export interface SalesReportResponse {
+  data: SalesReportRow[];
+  summary: {
+    total_invoices: number;
+    total_subtotal: number;
+    total_discount: number;
+    total_cgst: number;
+    total_sgst: number;
+    total_igst: number;
+    total_amount: number;
+    total_paid: number;
+    total_outstanding: number;
+  };
+}
+
+export interface PurchaseReportRow {
+  period: string;
+  poCount: number;
+  totalAmount: number;
+  paidAmount: number;
+  outstanding: number;
+}
+
+export interface PurchaseReportResponse {
+  data: PurchaseReportRow[];
+  summary: {
+    total_pos: number;
+    total_amount: number;
+    total_paid: number;
+    total_outstanding: number;
+  };
+}
+
+export interface InventoryReportRow {
+  productId: string;
+  productName: string;
+  sku: string;
+  openingStock: number;
+  stockIn: number;
+  stockOut: number;
+  currentStock: number;
+  valuation: number;
+}
+
+export interface InventoryReportResponse {
+  data: InventoryReportRow[];
+  summary: {
+    total_products: number;
+    total_stock_value: number;
+    total_qty_in: number;
+    total_qty_out: number;
+  };
+}
+
+export interface OutstandingRow {
+  customerId: string;
+  customerName: string;
+  totalInvoiced: number;
+  totalPaid: number;
+  outstanding: number;
+  overdueCount: number;
+}
+
+export interface FinancialReportResponse {
+  data: OutstandingRow[];
+  summary: {
+    total_receivables: number;
+    total_collected: number;
+    total_billing: number;
+  };
+}
+
+function buildReportParams(filters: {
+  startDate?: string;
+  endDate?: string;
+  customerId?: string;
+  vendorId?: string;
+  productId?: string;
+  status?: string;
+  groupBy?: string;
+}): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  if (filters.customerId) params.append("customerId", filters.customerId);
+  if (filters.vendorId) params.append("vendorId", filters.vendorId);
+  if (filters.productId) params.append("productId", filters.productId);
+  if (filters.status) params.append("status", filters.status);
+  if (filters.groupBy) params.append("groupBy", filters.groupBy);
+  return params;
+}
+
+export async function getSalesReport(filters: Parameters<typeof buildReportParams>[0]): Promise<SalesReportResponse> {
+  const params = buildReportParams(filters);
+  const res = await client.get<SalesReportResponse>(`/reports/sales?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getPurchaseReport(filters: Parameters<typeof buildReportParams>[0]): Promise<PurchaseReportResponse> {
+  const params = buildReportParams(filters);
+  const res = await client.get<PurchaseReportResponse>(`/reports/purchases?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getInventoryReport(filters: Parameters<typeof buildReportParams>[0]): Promise<InventoryReportResponse> {
+  const params = buildReportParams(filters);
+  const res = await client.get<InventoryReportResponse>(`/reports/inventory?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getFinancialReport(filters: Parameters<typeof buildReportParams>[0]): Promise<FinancialReportResponse> {
+  const params = buildReportParams(filters);
+  const res = await client.get<FinancialReportResponse>(`/reports/financial?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function downloadReportFile(
+  reportType: "sales" | "purchases" | "inventory" | "financial",
+  format: "csv" | "pdf",
+  filters: Parameters<typeof buildReportParams>[0]
+): Promise<Blob> {
+  const params = buildReportParams(filters);
+  params.append("format", format);
+  const res = await client.get(`/reports/export/${reportType}?${params.toString()}`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return res.data;
+}
+
+
+
 

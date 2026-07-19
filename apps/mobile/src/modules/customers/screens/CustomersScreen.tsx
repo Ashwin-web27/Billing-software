@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu, Eye } from "lucide-react-native";
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer, type Customer } from "../../auth/api";
+import { ShareModal } from "../../auth/components/ShareModal";
+import { CustomerLedgerModal } from "../../auth/components/CustomerLedgerModal";
 
 export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -24,6 +26,31 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   // View States
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
+
+  // Share Modal States
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareChannel, setShareChannel] = useState<"email" | "whatsapp">("email");
+  const [shareRecipient, setShareRecipient] = useState("");
+  const [shareDocType, setShareDocType] = useState("customer_statement");
+
+  // Ledger Modal State
+  const [ledgerModalOpen, setLedgerModalOpen] = useState(false);
+
+  const handleOpenShare = (channel: "email" | "whatsapp", docType: string) => {
+    if (!viewingCustomer) return;
+    setShareChannel(channel);
+    setShareDocType(docType);
+    
+    const contactInfo = viewingCustomer.contact || "";
+    const isEmail = contactInfo.includes("@");
+    
+    if (channel === "email") {
+      setShareRecipient(isEmail ? contactInfo : "");
+    } else {
+      setShareRecipient(!isEmail ? contactInfo : "");
+    }
+    setShareModalOpen(true);
+  };
 
   const handleOpenView = (c: Customer) => {
     setViewingCustomer(c);
@@ -172,6 +199,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
   return (
     <View style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {onOpenMenu && (
@@ -183,10 +211,11 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         </View>
         <TouchableOpacity style={styles.addButton} onPress={handleOpenAdd}>
           <Plus color="white" size={18} />
-          <Text style={styles.addButtonText}>Add</Text>
+          <Text style={styles.addButtonText}>Add Customer</Text>
         </TouchableOpacity>
       </View>
 
+      {/* Search Input */}
       <View style={styles.searchWrapper}>
         <Search color="#94A3B8" size={18} style={styles.searchIcon} />
         <TextInput
@@ -204,26 +233,64 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         </View>
       )}
 
+      {/* Customers List */}
       <FlatList
         data={customers}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <View style={styles.card}>
-            <View style={styles.cardMain}>
-              <Text style={styles.cardName}>{item.name}</Text>
-              <Text style={styles.cardSub}>Contact: {item.contact || "None"}</Text>
-              <Text style={styles.cardSub}>State: {item.state}</Text>
-              <Text style={styles.cardSub}>GST: {item.gstin || "B2C / None"}</Text>
-              <Text style={styles.cardSub}>Billing: {item.billingAddress}</Text>
-              <Text style={styles.cardSub}>Shipping: {item.shippingAddress || "Same as Billing"}</Text>
-              <Text style={styles.cardSub}>Terms: {item.creditTerms || "Due on Receipt"}</Text>
+            {/* Avatar Initials Container */}
+            <View style={styles.avatarContainer}>
+              <Text style={styles.avatarText}>
+                {item.name
+                  ? item.name
+                      .split(" ")
+                      .map((n) => n[0])
+                      .join("")
+                      .toUpperCase()
+                      .slice(0, 2)
+                  : "CS"}
+              </Text>
             </View>
+
+            {/* Main Info */}
+            <View style={styles.cardMain}>
+              <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
+              
+              <View style={styles.badgeRow}>
+                <View style={styles.stateBadge}>
+                  <Text style={styles.stateBadgeText}>{item.state}</Text>
+                </View>
+                <View style={[styles.gstBadge, !item.gstin && styles.gstBadgeB2C]}>
+                  <Text style={[styles.gstBadgeText, !item.gstin && styles.gstBadgeTextB2C]}>
+                    {item.gstin ? `GST: ${item.gstin}` : "B2C"}
+                  </Text>
+                </View>
+              </View>
+
+              {item.contact && (
+                <Text style={styles.cardSub} numberOfLines={1}>Contact: {item.contact}</Text>
+              )}
+              <Text style={styles.cardAddress} numberOfLines={1}>{item.billingAddress}</Text>
+            </View>
+
+            {/* Right Metrics & Actions */}
             <View style={styles.cardRight}>
-              <Text style={styles.cardOutstandingTitle}>Outstanding</Text>
-              <Text style={styles.cardOutstandingVal}>₹{item.openingBalance.toLocaleString()}</Text>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.cardOutstandingTitle}>Balance</Text>
+                <Text
+                  style={[
+                    styles.cardOutstandingVal,
+                    item.openingBalance > 0 ? styles.balanceDues : styles.balanceClean,
+                  ]}
+                >
+                  ₹{item.openingBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </Text>
+              </View>
+
               <View style={styles.cardActions}>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => handleOpenView(item)}>
-                  <Eye color="#64748B" size={14} />
+                  <Eye color="#2563EB" size={14} />
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => handleOpenEdit(item)}>
                   <Edit2 color="#64748B" size={14} />
@@ -247,6 +314,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         }
       />
 
+      {/* ADD/EDIT MODAL */}
       <Modal visible={modalOpen} animationType="slide">
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
@@ -281,7 +349,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                   <Text style={styles.label}>GSTIN (Optional)</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="22AAAAA0000A1Z5"
+                    placeholder="e.g. 22AAAAA0000A1Z5"
                     value={gstin}
                     onChangeText={setGstin}
                     maxLength={15}
@@ -303,7 +371,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                   <Text style={styles.label}>Contact Info (Optional)</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Phone number or email"
+                    placeholder="Phone number or email address"
                     value={contact}
                     onChangeText={setContact}
                   />
@@ -312,7 +380,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>Billing Address *</Text>
                   <TextInput
-                    style={[styles.input, { height: 60 }]}
+                    style={[styles.input, { height: 64, textAlignVertical: "top", paddingTop: 8 }]}
                     placeholder="Full registered billing address"
                     value={billingAddress}
                     onChangeText={setBillingAddress}
@@ -323,7 +391,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>Shipping Address (Optional)</Text>
                   <TextInput
-                    style={[styles.input, { height: 60 }]}
+                    style={[styles.input, { height: 64, textAlignVertical: "top", paddingTop: 8 }]}
                     placeholder="Leave blank if same as billing"
                     value={shippingAddress}
                     onChangeText={setShippingAddress}
@@ -369,7 +437,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                   disabled={saving}
                 >
                   {saving ? (
-                    <ActivityIndicator color="white" />
+                    <ActivityIndicator color="white" size="small" />
                   ) : (
                     <Text style={styles.saveButtonText}>Save Customer</Text>
                   )}
@@ -381,6 +449,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         </View>
       </Modal>
 
+      {/* VIEW MODAL */}
       <Modal visible={viewModalOpen} animationType="slide">
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
@@ -392,63 +461,117 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
           {viewingCustomer && (
             <ScrollView contentContainerStyle={styles.viewBody}>
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>Customer Name</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.name}</Text>
+              <View style={styles.avatarSection}>
+                <View style={[styles.avatarContainer, { width: 64, height: 64, borderRadius: 32 }]}>
+                  <Text style={[styles.avatarText, { fontSize: 22 }]}>
+                    {viewingCustomer.name
+                      ? viewingCustomer.name
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")
+                          .toUpperCase()
+                          .slice(0, 2)
+                      : "CS"}
+                  </Text>
+                </View>
+                <Text style={styles.viewHeadline}>{viewingCustomer.name}</Text>
+                <Text style={styles.viewSubHeadline}>{viewingCustomer.state} • {viewingCustomer.gstin ? "GST Registered" : "Consumer"}</Text>
               </View>
 
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>GSTIN</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.gstin || "B2C / None"}</Text>
-              </View>
+              <View style={styles.viewGrid}>
+                <View style={styles.viewSection}>
+                  <Text style={styles.viewLabel}>GSTIN</Text>
+                  <Text style={styles.viewVal}>{viewingCustomer.gstin || "B2C / None"}</Text>
+                </View>
 
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>State</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.state}</Text>
-              </View>
+                <View style={styles.viewSection}>
+                  <Text style={styles.viewLabel}>Contact Info</Text>
+                  <Text style={styles.viewVal}>{viewingCustomer.contact || "None"}</Text>
+                </View>
 
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>Contact Info</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.contact || "None"}</Text>
+                <View style={styles.viewSection}>
+                  <Text style={styles.viewLabel}>Credit Terms</Text>
+                  <Text style={styles.viewVal}>{viewingCustomer.creditTerms || "Due on Receipt"}</Text>
+                </View>
+
+                <View style={styles.viewSection}>
+                  <Text style={styles.viewLabel}>Credit Limit</Text>
+                  <Text style={styles.viewVal}>
+                    {viewingCustomer.creditLimit > 0 ? `₹${viewingCustomer.creditLimit.toLocaleString()}` : "No Limit"}
+                  </Text>
+                </View>
+
+                <View style={styles.viewSection}>
+                  <Text style={styles.viewLabel}>Outstanding Balance</Text>
+                  <Text style={[styles.viewVal, viewingCustomer.openingBalance > 0 ? { color: "#EF4444" } : { color: "#10B981" }]}>
+                    ₹{viewingCustomer.openingBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.viewSection}>
                 <Text style={styles.viewLabel}>Billing Address</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.billingAddress}</Text>
+                <Text style={[styles.viewVal, { fontWeight: "500", color: "#334155" }]}>{viewingCustomer.billingAddress}</Text>
               </View>
 
               <View style={styles.viewSection}>
                 <Text style={styles.viewLabel}>Shipping Address</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.shippingAddress || "None / Same as Billing"}</Text>
-              </View>
-
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>Credit Terms</Text>
-                <Text style={styles.viewVal}>{viewingCustomer.creditTerms || "Due on Receipt"}</Text>
-              </View>
-
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>Credit Limit</Text>
-                <Text style={styles.viewVal}>
-                  {viewingCustomer.creditLimit > 0 ? `₹${viewingCustomer.creditLimit.toLocaleString()}` : "No Limit"}
+                <Text style={[styles.viewVal, { fontWeight: "500", color: "#334155" }]}>
+                  {viewingCustomer.shippingAddress || "Same as Billing Address"}
                 </Text>
               </View>
 
-              <View style={styles.viewSection}>
-                <Text style={styles.viewLabel}>Opening / Outstanding Balance</Text>
-                <Text style={styles.viewVal}>₹{viewingCustomer.openingBalance.toLocaleString()}</Text>
+              <View style={styles.sharingSection}>
+                <Text style={styles.viewLabel}>Share Statements</Text>
+                <View style={styles.shareButtonsGrid}>
+                  <TouchableOpacity
+                    onPress={() => handleOpenShare("email", "customer_statement")}
+                    style={styles.shareBtn}
+                  >
+                    <Text style={styles.shareBtnText}>Email Account Statement</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleOpenShare("whatsapp", "customer_statement")}
+                    style={styles.shareBtn}
+                  >
+                    <Text style={styles.shareBtnText}>WhatsApp Statement</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleOpenShare("email", "khata_statement")}
+                    style={styles.shareBtn}
+                  >
+                    <Text style={styles.shareBtnText}>Email Khata ledger</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleOpenShare("whatsapp", "khata_statement")}
+                    style={styles.shareBtn}
+                  >
+                    <Text style={styles.shareBtnText}>WhatsApp Khata</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               <TouchableOpacity
-                style={[styles.saveButton, { backgroundColor: "#64748B", marginTop: 24 }]}
+                style={styles.closeButton}
                 onPress={() => setViewModalOpen(false)}
               >
-                <Text style={styles.saveButtonText}>Close</Text>
+                <Text style={styles.closeButtonText}>Done</Text>
               </TouchableOpacity>
             </ScrollView>
           )}
         </View>
       </Modal>
+
+      {shareModalOpen && viewingCustomer && (
+        <ShareModal
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          channel={shareChannel}
+          defaultRecipient={shareRecipient}
+          documentType={shareDocType}
+          documentId={viewingCustomer.id}
+        />
+      )}
     </View>
   );
 }
@@ -463,11 +586,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingVertical: 14,
+    backgroundColor: "white",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
   },
   title: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "700",
     color: "#0F172A",
   },
@@ -490,20 +615,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "white",
     borderColor: "#E2E8F0",
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderRadius: 8,
-    marginHorizontal: 16,
-    marginBottom: 12,
+    marginHorizontal: 12,
+    marginTop: 12,
     paddingHorizontal: 12,
-    height: 40,
+    height: 42,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
   searchIcon: {
-    marginRight: 6,
+    marginRight: 8,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
     color: "#0F172A",
+    padding: 0,
   },
   errorBanner: {
     flexDirection: "row",
@@ -511,10 +642,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#FEF2F2",
     borderColor: "#FCA5A5",
     borderWidth: 1,
-    padding: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginHorizontal: 12,
+    marginTop: 12,
     borderRadius: 8,
-    marginHorizontal: 16,
-    marginBottom: 12,
     gap: 8,
   },
   errorText: {
@@ -526,68 +658,137 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: "white",
     borderColor: "#E2E8F0",
-    borderWidth: 1,
-    borderRadius: 8,
-    marginHorizontal: 16,
-    marginBottom: 10,
+    borderWidth: 1.5,
+    borderRadius: 10,
+    marginHorizontal: 12,
+    marginTop: 12,
     padding: 14,
     flexDirection: "row",
-    justifyContent: "space-between",
+    alignItems: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  avatarContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#EFF6FF",
+    borderColor: "#DBEAFE",
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  avatarText: {
+    color: "#2563EB",
+    fontWeight: "700",
+    fontSize: 14,
   },
   cardMain: {
     flex: 1,
-    paddingRight: 12,
+    paddingRight: 10,
   },
   cardName: {
     fontSize: 15,
-    fontWeight: "600",
+    fontWeight: "700",
     color: "#0F172A",
     marginBottom: 4,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 4,
+    marginBottom: 4,
+  },
+  stateBadge: {
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  stateBadgeText: {
+    fontSize: 10,
+    color: "#475569",
+    fontWeight: "600",
+  },
+  gstBadge: {
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  gstBadgeB2C: {
+    backgroundColor: "#FFF7ED",
+  },
+  gstBadgeText: {
+    fontSize: 10,
+    color: "#2563EB",
+    fontWeight: "600",
+  },
+  gstBadgeTextB2C: {
+    color: "#EA580C",
   },
   cardSub: {
     fontSize: 12,
     color: "#64748B",
+    marginTop: 1,
+  },
+  cardAddress: {
+    fontSize: 11,
+    color: "#94A3B8",
     marginTop: 2,
   },
   cardRight: {
     alignItems: "flex-end",
+    height: "100%",
     justifyContent: "space-between",
+    minWidth: 90,
   },
   cardOutstandingTitle: {
-    fontSize: 11,
-    color: "#64748B",
-    fontWeight: "600",
+    fontSize: 10,
+    color: "#94A3B8",
+    fontWeight: "700",
     textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   cardOutstandingVal: {
     fontSize: 14,
     fontWeight: "700",
+    marginTop: 1,
+  },
+  balanceDues: {
     color: "#EF4444",
-    marginTop: 2,
+  },
+  balanceClean: {
+    color: "#64748B",
   },
   cardActions: {
     flexDirection: "row",
-    gap: 8,
-    marginTop: 8,
+    gap: 6,
+    marginTop: 14,
   },
   actionBtn: {
     padding: 6,
     borderColor: "#E2E8F0",
-    borderWidth: 1,
-    borderRadius: 4,
+    borderWidth: 1.5,
+    borderRadius: 6,
     backgroundColor: "#F8FAFC",
   },
   deleteBtn: {
-    borderColor: "#FECACA",
+    borderColor: "#FCA5A5",
     backgroundColor: "#FEF2F2",
   },
   emptyContainer: {
-    padding: 32,
+    padding: 48,
     alignItems: "center",
   },
   emptyText: {
-    color: "#64748B",
+    color: "#94A3B8",
     fontSize: 14,
+    fontWeight: "500",
   },
   modalContainer: {
     flex: 1,
@@ -597,7 +798,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
   },
@@ -608,53 +810,81 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: 16,
+    gap: 14,
   },
   inputGroup: {
-    marginBottom: 12,
+    gap: 4,
   },
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#334155",
-    marginBottom: 4,
+    color: "#475569",
   },
   input: {
-    backgroundColor: "white",
+    backgroundColor: "#F8FAFC",
     borderColor: "#E2E8F0",
     borderWidth: 1.5,
-    borderRadius: 6,
-    height: 40,
-    paddingHorizontal: 10,
+    borderRadius: 8,
+    height: 42,
+    paddingHorizontal: 12,
     fontSize: 14,
     color: "#0F172A",
   },
   saveButton: {
     backgroundColor: "#2563EB",
     height: 44,
-    borderRadius: 6,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 16,
+    marginTop: 10,
   },
   saveButtonText: {
     color: "white",
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "700",
   },
   viewBody: {
+    padding: 16,
+    gap: 16,
+  },
+  avatarSection: {
+    alignItems: "center",
+    backgroundColor: "#F8FAFC",
+    borderColor: "#E2E8F0",
+    borderWidth: 1.5,
+    borderRadius: 12,
     padding: 20,
-    backgroundColor: "white",
+    gap: 6,
+  },
+  viewHeadline: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  viewSubHeadline: {
+    fontSize: 12,
+    color: "#64748B",
+    fontWeight: "500",
+  },
+  viewGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
   },
   viewSection: {
-    marginBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
-    paddingBottom: 12,
+    backgroundColor: "white",
+    borderColor: "#E2E8F0",
+    borderWidth: 1.5,
+    borderRadius: 8,
+    padding: 12,
+    flex: 1,
+    minWidth: 140,
+    gap: 4,
   },
   viewLabel: {
-    fontSize: 11,
-    color: "#64748B",
-    fontWeight: "600",
+    fontSize: 10,
+    color: "#94A3B8",
+    fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -662,6 +892,43 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#0F172A",
     fontWeight: "700",
+  },
+  sharingSection: {
+    borderColor: "#E2E8F0",
+    borderWidth: 1.5,
+    borderRadius: 8,
+    padding: 12,
+    gap: 8,
+  },
+  shareButtonsGrid: {
+    gap: 8,
     marginTop: 4,
+  },
+  shareBtn: {
+    height: 38,
+    borderColor: "#CBD5E1",
+    borderWidth: 1,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F8FAFC",
+  },
+  shareBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  closeButton: {
+    height: 44,
+    backgroundColor: "#0F172A",
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  closeButtonText: {
+    color: "white",
+    fontSize: 14,
+    fontWeight: "700",
   },
 });

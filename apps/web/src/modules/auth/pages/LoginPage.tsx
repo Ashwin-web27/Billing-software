@@ -54,13 +54,17 @@ export function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit(submit)} noValidate>
+        <form onSubmit={handleSubmit(submit)} noValidate autoComplete="off">
+          {/* Dummy inputs to capture Chrome autofill */}
+          <input type="text" name="email" style={{ position: "absolute", top: -9999, left: -9999 }} tabIndex={-1} readOnly />
+          <input type="password" name="password" style={{ position: "absolute", top: -9999, left: -9999 }} tabIndex={-1} readOnly />
+
           <FormInput
             label="Email address"
             type="email"
             icon={<Mail size={18} />}
             placeholder="you@company.com"
-            autoComplete="email"
+            autoComplete="new-email"
             error={errors.email?.message}
             registration={field("email")}
           />
@@ -70,7 +74,7 @@ export function LoginPage() {
             type="password"
             icon={<Lock size={18} />}
             placeholder="Enter your password"
-            autoComplete="current-password"
+            autoComplete="new-password"
             error={errors.password?.message}
             registration={field("password")}
           />

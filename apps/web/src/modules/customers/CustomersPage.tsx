@@ -12,6 +12,8 @@ import {
   type Customer,
 } from "../auth/api";
 import { AuthButton } from "../auth/components/AuthButton";
+import { ShareModal } from "../auth/components/ShareModal";
+import { CustomerLedgerModal } from "./components/CustomerLedgerModal";
 
 const customerSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -43,6 +45,31 @@ export function CustomersPage() {
   // View States
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
+
+  // Share Modal States
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareChannel, setShareChannel] = useState<"email" | "whatsapp">("email");
+  const [shareRecipient, setShareRecipient] = useState("");
+  const [shareDocType, setShareDocType] = useState("customer_statement");
+
+  // Ledger Modal State
+  const [ledgerModalOpen, setLedgerModalOpen] = useState(false);
+
+  const handleOpenShare = (channel: "email" | "whatsapp", docType: string) => {
+    if (!viewingCustomer) return;
+    setShareChannel(channel);
+    setShareDocType(docType);
+
+    const contactInfo = viewingCustomer.contact || "";
+    const isEmail = contactInfo.includes("@");
+
+    if (channel === "email") {
+      setShareRecipient(isEmail ? contactInfo : "");
+    } else {
+      setShareRecipient(!isEmail ? contactInfo : "");
+    }
+    setShareModalOpen(true);
+  };
 
   const openViewModal = (c: Customer) => {
     setViewingCustomer(c);
@@ -146,8 +173,13 @@ export function CustomersPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1 className="page-title">Customers</h1>
+      <div className="page-header" style={{ marginBottom: "24px" }}>
+        <div>
+          <h1 className="page-title">Customers</h1>
+          <p style={{ color: "var(--muted)", margin: "4px 0 0", fontSize: "0.9rem" }}>
+            Onboard and manage business partners, track outstanding balances, and share account statements.
+          </p>
+        </div>
         <AuthButton type="button" onClick={openAddModal} style={{ width: "auto" }}>
           <Plus size={16} /> Add Customer
         </AuthButton>
@@ -187,19 +219,19 @@ export function CustomersPage() {
               <th>Credit Terms</th>
               <th>Credit Limit</th>
               <th>Outstanding</th>
-              <th>Actions</th>
+              <th style={{ textAlign: "right" }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading || isPending ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: "center", padding: 24 }}>
+                <td colSpan={10} style={{ textAlign: "center", padding: 24 }}>
                   <span className="btn-spinner" style={{ borderColor: "var(--primary)" }} /> Loading...
                 </td>
               </tr>
             ) : customers.length === 0 ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: "center", padding: 24 }}>
+                <td colSpan={10} style={{ textAlign: "center", padding: 24 }}>
                   No customers found. Click "Add Customer" to onboard your first business partner.
                 </td>
               </tr>
@@ -208,19 +240,27 @@ export function CustomersPage() {
                 <tr key={c.id}>
                   <td style={{ fontWeight: 600, color: "var(--text)" }}>{c.name}</td>
                   <td>{c.contact || <span style={{ color: "var(--muted)" }}>None</span>}</td>
-                  <td>{c.gstin || <span style={{ color: "var(--muted)" }}>B2C / None</span>}</td>
-                  <td>{c.state}</td>
+                  <td>
+                    {c.gstin ? (
+                      <span className="badge badge-active">{c.gstin}</span>
+                    ) : (
+                      <span className="badge badge-b2c">B2C</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className="badge badge-state">{c.state}</span>
+                  </td>
                   <td>{c.billingAddress}</td>
                   <td>{c.shippingAddress || <span style={{ color: "var(--muted)" }}>None</span>}</td>
                   <td>{c.creditTerms || <span style={{ color: "var(--muted)" }}>Due on Receipt</span>}</td>
                   <td>{c.creditLimit > 0 ? `₹${c.creditLimit.toLocaleString()}` : "No Limit"}</td>
-                  <td style={{ color: c.openingBalance > 0 ? "var(--danger)" : "inherit" }}>
-                    ₹{c.openingBalance.toLocaleString()}
+                  <td style={{ fontWeight: 600, color: c.openingBalance > 0 ? "var(--danger)" : "var(--success)" }}>
+                    ₹{c.openingBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                   </td>
                   <td>
-                    <div className="action-buttons">
+                    <div className="action-buttons" style={{ justifyContent: "flex-end" }}>
                       <button className="btn-action" onClick={() => openViewModal(c)} aria-label="View">
-                        <Eye size={14} />
+                        <Eye size={14} style={{ color: "var(--primary)" }} />
                       </button>
                       <button className="btn-action" onClick={() => openEditModal(c)} aria-label="Edit">
                         <Edit2 size={14} />
@@ -355,59 +395,100 @@ export function CustomersPage() {
 
       {viewModalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-content">
+          <div className="modal-content" style={{ maxWidth: "600px" }}>
             <div className="modal-header">
               <h3>Customer Details</h3>
               <button className="modal-close" onClick={() => setViewModalOpen(false)}>
                 <X size={18} />
               </button>
             </div>
-            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Customer Name</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.name}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>GSTIN</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.gstin || "B2C / None"}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>State</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.state}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Contact Info</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.contact || "None"}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Billing Address</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.billingAddress}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Shipping Address</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.shippingAddress || "None / Same as billing"}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Credit Terms</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.creditTerms || "Due on Receipt"}</div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Credit Limit</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>
-                  {viewingCustomer && viewingCustomer.creditLimit > 0 ? `₹${viewingCustomer.creditLimit.toLocaleString()}` : "No Limit"}
+            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Customer Name</label>
+                  <div style={{ fontSize: "1.05rem", fontWeight: "700", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.name}</div>
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>GSTIN</label>
+                  <div style={{ marginTop: "4px" }}>
+                    {viewingCustomer?.gstin ? (
+                      <span className="badge badge-active">{viewingCustomer.gstin}</span>
+                    ) : (
+                      <span className="badge badge-b2c">B2C</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Opening / Outstanding Balance</label>
-                <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>₹{viewingCustomer?.openingBalance.toLocaleString()}</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>State</label>
+                  <div style={{ marginTop: "4px" }}><span className="badge badge-state">{viewingCustomer?.state}</span></div>
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Contact Info</label>
+                  <div style={{ fontSize: "0.95rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.contact || <span style={{ color: "var(--muted)" }}>None</span>}</div>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Billing Address</label>
+                  <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginTop: "4px", lineHeight: "1.4" }}>{viewingCustomer?.billingAddress}</div>
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Shipping Address</label>
+                  <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginTop: "4px", lineHeight: "1.4" }}>{viewingCustomer?.shippingAddress || <span style={{ color: "var(--muted)" }}>Same as billing</span>}</div>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", borderBottom: "1px solid var(--border)", paddingBottom: "16px" }}>
+                <div>
+                  <label style={{ fontSize: "0.7rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Credit Terms</label>
+                  <div style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>{viewingCustomer?.creditTerms || "Due on Receipt"}</div>
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.7rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Credit Limit</label>
+                  <div style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--text)", marginTop: "4px" }}>
+                    {viewingCustomer && viewingCustomer.creditLimit > 0 ? `₹${viewingCustomer.creditLimit.toLocaleString()}` : "No Limit"}
+                  </div>
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.7rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Outstanding Balance</label>
+                  <div style={{ fontSize: "0.95rem", fontWeight: "700", color: viewingCustomer && viewingCustomer.openingBalance > 0 ? "var(--danger)" : "var(--success)", marginTop: "4px" }}>
+                    ₹{viewingCustomer?.openingBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ paddingTop: "8px" }}>
+                <label style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: "600", textTransform: "uppercase", letterSpacing: "0.5px" }}>Share / Dispatch Documents</label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "10px" }}>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("email", "customer_statement")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    Email Statement
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("whatsapp", "customer_statement")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    WhatsApp Statement
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("email", "khata_statement")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    Email Khata Ledger
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("whatsapp", "khata_statement")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    WhatsApp Khata Ledger
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("email", "credit_note")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    Email Credit Note
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("whatsapp", "credit_note")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    WhatsApp Credit Note
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("email", "debit_note")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    Email Debit Note
+                  </AuthButton>
+                  <AuthButton type="button" variant="secondary" onClick={() => handleOpenShare("whatsapp", "debit_note")} style={{ fontSize: "0.8rem", height: "34px" }}>
+                    WhatsApp Debit Note
+                  </AuthButton>
+                </div>
               </div>
             </div>
             <div className="modal-footer">
@@ -417,6 +498,17 @@ export function CustomersPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {shareModalOpen && viewingCustomer && (
+        <ShareModal
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          channel={shareChannel}
+          defaultRecipient={shareRecipient}
+          documentType={shareDocType}
+          documentId={viewingCustomer.id}
+        />
       )}
     </div>
   );

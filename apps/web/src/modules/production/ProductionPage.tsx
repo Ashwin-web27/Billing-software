@@ -48,7 +48,7 @@ export function ProductionPage() {
     watch,
     formState: { errors, isSubmitting },
   } = useForm<ProductionFormValues>({
-    resolver: zodResolver(productionSchema),
+    resolver: zodResolver(productionSchema) as any,
     defaultValues: {
       finishedProductId: "",
       quantityProduced: 1,

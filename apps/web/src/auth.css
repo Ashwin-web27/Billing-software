@@ -995,8 +995,10 @@ a:hover { color: var(--primary-dark); }
 
 .dash-main {
   flex-grow: 1;
+  min-width: 0;
   padding: 32px;
   background: var(--bg);
+  overflow-x: hidden;
 }
 
 /* Page Header */
@@ -1431,4 +1433,179 @@ a:hover { color: var(--primary-dark); }
 
 .db-tx-badge.paid { color: #059669; font-weight: 600; font-size: 0.7rem; }
 .db-tx-badge.pending { color: #D97706; font-weight: 600; font-size: 0.7rem; }
+
+/* Status Badges */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: all var(--transition-fast);
+  border: 1px solid transparent;
+}
+.status-badge.badge-draft {
+  background-color: #F1F5F9;
+  color: #475569;
+  border-color: #E2E8F0;
+}
+.status-badge.badge-sent {
+  background-color: #EFF6FF;
+  color: #2563EB;
+  border-color: #BFDBFE;
+}
+.status-badge.badge-partially {
+  background-color: #FFFBEB;
+  color: #D97706;
+  border-color: #FEF3C7;
+}
+.status-badge.badge-received {
+  background-color: #ECFDF5;
+  color: #059669;
+  border-color: #A7F3D0;
+}
+.status-badge.badge-default {
+  background-color: #F8FAFC;
+  color: #64748B;
+  border-color: #E2E8F0;
+}
+
+/* ── Web App Professional UI Enhancements ────────────────────────── */
+
+/* Stat Card styling */
+.stat-card {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+  transition: transform 0.2s, box-shadow 0.2s;
+  border-top: 4px solid var(--border);
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+}
+.stat-card.blue { border-top-color: #2563EB; }
+.stat-card.green { border-top-color: #10B981; }
+.stat-card.red { border-top-color: #EF4444; }
+.stat-card.gray { border-top-color: #64748B; }
+
+.stat-card-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.stat-card-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Report Tab layout */
+.report-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+  padding-bottom: 2px;
+}
+.report-tab {
+  padding: 10px 16px;
+  border: none;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border-bottom: 2px solid transparent;
+}
+.report-tab:hover {
+  color: var(--text);
+}
+.report-tab.active {
+  font-weight: 600;
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+/* General & customized badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.badge-active {
+  background-color: #ECFDF5;
+  color: #065F46;
+  border-color: #A7F3D0;
+}
+.badge-cancelled {
+  background-color: #FEF2F2;
+  color: #991B1B;
+  border-color: #FCA5A5;
+}
+.badge-overdue {
+  background-color: #FEF2F2;
+  color: #991B1B;
+  border-color: #FCA5A5;
+}
+.badge-b2c {
+  background-color: #FFF7ED;
+  color: #EA580C;
+  border-color: #FFEDD5;
+}
+.badge-state {
+  background-color: #F1F5F9;
+  color: #475569;
+  border-color: #E2E8F0;
+  border-width: 1px;
+}
+
+/* License plate styled vehicle number capsule */
+.vehicle-plate {
+  display: inline-block;
+  font-family: monospace;
+  font-weight: 700;
+  background-color: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: var(--radius-xs);
+  padding: 2px 8px;
+  color: #1E293B;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Filter bars styling */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+
 

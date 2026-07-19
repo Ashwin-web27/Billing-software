@@ -10,6 +10,15 @@ from app.db.models.tax_rate import TaxRate
 from app.modules.inventory.models import StockLedger
 from app.modules.purchase_orders.models import PurchaseOrder, POItem
 from app.modules.production.models import ProductionBatch, ProductionInput
+from app.modules.quotations.models import Quotation, QuotationItem
+from app.modules.invoices.models import Invoice, InvoiceItem
+from app.modules.notifications.service import NotificationLog
+from app.modules.payments.models import Payment
+from app.modules.invoice_returns.models import InvoiceReturn, InvoiceReturnItem
+from app.modules.credit_notes.models import CreditNote
+from app.modules.debit_notes.models import DebitNote
+from app.modules.khata.models import KhataEntry
+from app.modules.eway_bill.models import EwayBill
 
 __all__ = [
     "User",
@@ -26,4 +35,16 @@ __all__ = [
     "POItem",
     "ProductionBatch",
     "ProductionInput",
+    "Quotation",
+    "QuotationItem",
+    "Invoice",
+    "InvoiceItem",
+    "NotificationLog",
+    "Payment",
+    "InvoiceReturn",
+    "InvoiceReturnItem",
+    "CreditNote",
+    "DebitNote",
+    "KhataEntry",
+    "EwayBill",
 ]

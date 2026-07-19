@@ -41,6 +41,7 @@ import {
   listVendors,
   listProducts,
   getCompanyProfile,
+  getApiFailure,
   type PurchaseOrder,
   type Vendor,
   type Product,
@@ -208,7 +209,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
               fetchPOs(1, search, statusFilter, false);
               setPage(1);
             } catch (err: any) {
-              Alert.alert("Error", err.response?.data?.detail?.message || "Failed to delete purchase order.");
+              Alert.alert("Error", getApiFailure(err));
             }
           },
         },
@@ -318,7 +319,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
       }
       setView("list");
     } catch (err: any) {
-      setError(err.response?.data?.detail?.message || "Failed to save purchase order");
+      setError(getApiFailure(err));
     } finally {
       setActionLoading(false);
     }
@@ -332,7 +333,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
       const updated = await sendPurchaseOrder(selectedPo.id);
       setSelectedPo(updated);
     } catch (err: any) {
-      Alert.alert("Error", err.response?.data?.detail?.message || "Failed to send PO");
+      Alert.alert("Error", getApiFailure(err));
     } finally {
       setActionLoading(false);
     }
@@ -388,7 +389,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
       setReceiveModalOpen(false);
       Alert.alert("Success", "Goods receipt recorded successfully");
     } catch (err: any) {
-      setError(err.response?.data?.detail?.message || "Failed to record goods receipt");
+      setError(getApiFailure(err));
     } finally {
       setActionLoading(false);
     }
@@ -1304,6 +1305,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     height: 32,
     paddingHorizontal: 8,
+    paddingVertical: 0,
     fontSize: 13,
     backgroundColor: "#F8FAFC",
   },

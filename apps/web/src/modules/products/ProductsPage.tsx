@@ -246,7 +246,7 @@ export function ProductsPage() {
                   <td>{p.gstRate}%</td>
                   <td>{p.costPrice ? `₹${p.costPrice.toLocaleString()}` : <span style={{ color: "var(--muted)" }}>N/A</span>}</td>
                   <td style={{ fontWeight: 600, color: "var(--text)" }}>₹{p.sellingPrice.toLocaleString()}</td>
-                  <td>{p.productType.replaceAll("_", " ")}</td>
+                  <td>{p.productType.replace(/_/g, " ")}</td>
                   <td>{p.unitOfMeasure}</td>
                   <td>{p.openingStock}</td>
                   <td>
