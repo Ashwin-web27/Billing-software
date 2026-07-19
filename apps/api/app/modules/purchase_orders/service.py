@@ -14,6 +14,7 @@ from app.modules.purchase_orders.schemas import (
     PurchaseOrderListResponse,
     POItemResponse,
     POReceiveInput,
+    POCloseShortfallInput,
     PaginationMeta,
 )
 from app.modules.inventory.repository import InventoryRepository
@@ -131,10 +132,10 @@ class PurchaseOrderService:
                 detail={"code": "NOT_FOUND", "message": "Purchase order not found."}
             )
 
-        if po.status.lower() == "received":
+        if po.status.lower() != "draft":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"code": "VALIDATION_ERROR", "message": "Cannot edit a purchase order that has already been fully received."}
+                detail={"code": "VALIDATION_ERROR", "message": "Only draft purchase orders can be edited. Received quantities and payables must remain auditable."}
             )
 
         # Validate Vendor
@@ -202,10 +203,10 @@ class PurchaseOrderService:
                 detail={"code": "NOT_FOUND", "message": "Purchase order not found."}
             )
 
-        if po.status.lower() == "received":
+        if po.status.lower() != "draft":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"code": "VALIDATION_ERROR", "message": "Cannot delete a purchase order that has already been fully received."}
+                detail={"code": "VALIDATION_ERROR", "message": "Only draft purchase orders can be deleted. Sent or received purchase orders must remain auditable."}
             )
 
         self.repository.delete_po(po)
@@ -246,7 +247,7 @@ class PurchaseOrderService:
                 detail={"code": "VALIDATION_ERROR", "message": "Cannot receive items on a draft purchase order. Please mark it as sent first."}
             )
 
-        if po.status.lower() == "received":
+        if po.status.lower() in {"received", "closed_with_shortfall"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"code": "VALIDATION_ERROR", "message": "Purchase order is already fully received."}
@@ -254,6 +255,7 @@ class PurchaseOrderService:
 
         # Validate received quantities
         items_map = {item.product_id: item for item in po.items}
+        requested_quantities: dict[UUID, float] = {}
         
         for item in payload.items:
             if item.product_id not in items_map:
@@ -271,7 +273,8 @@ class PurchaseOrderService:
                     detail={"code": "VALIDATION_ERROR", "message": "Received quantity must be greater than zero."}
                 )
 
-            if item.quantity_received > remaining:
+            requested_quantities[item.product_id] = requested_quantities.get(item.product_id, 0.0) + item.quantity_received
+            if requested_quantities[item.product_id] > remaining:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail={
@@ -323,6 +326,21 @@ class PurchaseOrderService:
 
         po = self.repository.get_by_company_and_id(company_id, po.id)
         return self._format_po_response(po)
+
+    def close_with_shortfall(self, company_id: UUID, po_id: UUID, user_id: UUID, user_role: str, payload: POCloseShortfallInput) -> PurchaseOrderResponse:
+        if user_role.lower() != "admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "FORBIDDEN", "message": "Only administrators can close a purchase order with a shortfall."})
+        po = self.repository.get_by_company_and_id(company_id, po_id)
+        if not po:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND", "message": "Purchase order not found."})
+        if po.status.lower() != "partially_received":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "VALIDATION_ERROR", "message": "Only partially received purchase orders can be closed with a shortfall."})
+        po.status = "closed_with_shortfall"
+        po.closed_at = datetime.now(UTC)
+        po.closed_by = user_id
+        po.closure_reason = payload.reason.strip()
+        self.db.commit()
+        return self._format_po_response(self.repository.get_by_company_and_id(company_id, po.id))
 
     def generate_po_pdf(self, company_id: UUID, po_id: UUID) -> bytes:
         po = self.repository.get_by_company_and_id(company_id, po_id)
@@ -506,6 +524,9 @@ class PurchaseOrderService:
             po_date=po.po_date,
             status=po.status.lower(),
             notes=po.notes,
+            closed_at=po.closed_at,
+            closed_by=po.closed_by,
+            closure_reason=po.closure_reason,
             outstanding_amount=float(po.outstanding_amount),
             paid_amount=float(po.paid_amount),
             remaining_amount=float(po.remaining_amount),

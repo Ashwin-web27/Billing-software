@@ -92,6 +92,8 @@ export function PurchaseOrdersPage() {
         return "badge-partially";
       case "received":
         return "badge-received";
+      case "closed_with_shortfall":
+        return "badge-default";
       default:
         return "badge-default";
     }
@@ -180,6 +182,7 @@ export function PurchaseOrdersPage() {
           <option value="sent">Sent</option>
           <option value="partially_received">Partially Received</option>
           <option value="received">Received</option>
+          <option value="closed_with_shortfall">Closed — Short Received</option>
         </select>
       </div>
 
@@ -237,7 +240,7 @@ export function PurchaseOrdersPage() {
                         >
                           <Eye size={16} />
                         </button>
-                        {po.status !== "received" ? (
+                        {po.status === "draft" ? (
                           <>
                             <button
                               className="action-btn"

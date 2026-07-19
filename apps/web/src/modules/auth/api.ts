@@ -264,6 +264,7 @@ export interface Product {
   reorderLevel: number;
   unitOfMeasure: string;
   openingStock: number;
+  productType: "raw_material" | "finished_good" | "trading_good" | "service";
 }
 
 export interface ProductListResponse {
@@ -291,6 +292,7 @@ export async function createProduct(payload: Omit<Product, "id" | "companyId">):
     reorder_level: payload.reorderLevel,
     unit_of_measure: payload.unitOfMeasure,
     opening_stock: payload.openingStock,
+    product_type: payload.productType,
   }, headers())).data;
 }
 
@@ -306,6 +308,7 @@ export async function updateProduct(id: string, payload: Omit<Product, "id" | "c
     reorder_level: payload.reorderLevel,
     unit_of_measure: payload.unitOfMeasure,
     opening_stock: payload.openingStock,
+    product_type: payload.productType,
   }, headers())).data;
 }
 
@@ -332,6 +335,35 @@ export function getBarcodeUrl(id: string): string {
 
 export async function printBarcode(id: string): Promise<void> {
   await client.post(`/products/${id}/barcode/print`, {}, headers());
+}
+
+export interface ProductionInput {
+  productId: string;
+  productName: string;
+  quantityConsumed: number;
+}
+
+export interface ProductionBatch {
+  id: string;
+  finishedProductId: string;
+  finishedProductName: string;
+  quantityProduced: number;
+  notes: string | null;
+  createdAt: string;
+  inputs: ProductionInput[];
+}
+
+export async function listProductionBatches(): Promise<ProductionBatch[]> {
+  return (await client.get<ProductionBatch[]>("/production-batches", headers())).data;
+}
+
+export async function createProductionBatch(payload: {
+  finishedProductId: string;
+  quantityProduced: number;
+  notes?: string | null;
+  inputs: { productId: string; quantityConsumed: number }[];
+}): Promise<ProductionBatch> {
+  return (await client.post<ProductionBatch>("/production-batches", payload, headers())).data;
 }
 
 export interface DashboardSummary {
@@ -506,8 +538,11 @@ export interface PurchaseOrder {
   vendorName: string;
   poNumber: string;
   poDate: string;
-  status: "draft" | "sent" | "partially_received" | "received";
+  status: "draft" | "sent" | "partially_received" | "received" | "closed_with_shortfall";
   notes: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  closureReason: string | null;
   outstandingAmount: number;
   paidAmount: number;
   remainingAmount: number;
@@ -575,6 +610,10 @@ export async function receiveGoods(
   items: { productId: string; quantityReceived: number }[]
 ): Promise<PurchaseOrder> {
   return (await client.post<PurchaseOrder>(`/purchase-orders/${id}/receive`, { items }, headers())).data;
+}
+
+export async function closePurchaseOrderWithShortfall(id: string, reason: string): Promise<PurchaseOrder> {
+  return (await client.post<PurchaseOrder>(`/purchase-orders/${id}/close-with-shortfall`, { reason }, headers())).data;
 }
 
 export async function getPoPdf(id: string): Promise<Blob> {

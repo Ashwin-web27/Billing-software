@@ -36,6 +36,10 @@ class POReceiveInput(BaseModel):
     items: list[POReceiveItemInput]
 
 
+class POCloseShortfallInput(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class POItemResponse(BaseModel):
     id: UUID
     product_id: UUID = Field(serialization_alias="productId")
@@ -78,6 +82,9 @@ class PurchaseOrderResponse(BaseModel):
     po_date: datetime = Field(serialization_alias="poDate")
     status: str
     notes: str | None = None
+    closed_at: datetime | None = Field(default=None, serialization_alias="closedAt")
+    closed_by: UUID | None = Field(default=None, serialization_alias="closedBy")
+    closure_reason: str | None = Field(default=None, serialization_alias="closureReason")
     outstanding_amount: float = Field(serialization_alias="outstandingAmount")
     paid_amount: float = Field(serialization_alias="paidAmount")
     remaining_amount: float = Field(serialization_alias="remainingAmount")

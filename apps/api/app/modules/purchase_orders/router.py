@@ -9,7 +9,8 @@ from app.modules.purchase_orders.schemas import (
     PurchaseOrderInput,
     PurchaseOrderResponse,
     PurchaseOrderListResponse,
-    POReceiveInput
+    POReceiveInput,
+    POCloseShortfallInput,
 )
 from app.modules.purchase_orders.service import PurchaseOrderService
 from app.shared.middleware.authenticate import CurrentUser, require_permission
@@ -114,6 +115,22 @@ def receive_goods(
         po_id=id,
         payload=payload,
         user_id=current_user.user_id
+    )
+
+
+@router.post("/{id}/close-with-shortfall", response_model=PurchaseOrderResponse)
+def close_with_shortfall(
+    id: UUID,
+    payload: POCloseShortfallInput,
+    current_user: CurrentUser = None,
+    db: Session = Depends(get_db),
+) -> PurchaseOrderResponse:
+    return PurchaseOrderService(db).close_with_shortfall(
+        company_id=current_user.company_id,
+        po_id=id,
+        user_id=current_user.user_id,
+        user_role=current_user.role,
+        payload=payload,
     )
 
 

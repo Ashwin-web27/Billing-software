@@ -9,6 +9,7 @@ from app.db.models.product import Product
 from app.db.models.tax_rate import TaxRate
 from app.modules.inventory.models import StockLedger
 from app.modules.purchase_orders.models import PurchaseOrder, POItem
+from app.modules.production.models import ProductionBatch, ProductionInput
 
 __all__ = [
     "User",
@@ -23,4 +24,6 @@ __all__ = [
     "StockLedger",
     "PurchaseOrder",
     "POItem",
+    "ProductionBatch",
+    "ProductionInput",
 ]

@@ -77,6 +77,7 @@ class Product(Base):
         default=0.00,
         nullable=False,
     )
+    product_type: Mapped[str] = mapped_column(String(30), default="trading_good", nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

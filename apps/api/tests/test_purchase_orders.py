@@ -274,6 +274,55 @@ def test_receive_goods_over_receipt_fails(session, test_setup):
     assert "over-receipt" in exc.value.detail["message"].lower()
 
 
+def test_receive_goods_duplicate_item_over_receipt_fails(session, test_setup):
+    company_id = test_setup["company_id"]
+    service = PurchaseOrderService(session)
+    po = service.create_purchase_order(company_id, PurchaseOrderInput(
+        vendorId=test_setup["vendor_id"],
+        items=[POItemInput(productId=test_setup["product_1_id"], quantity=10.0, unitPrice=100.0)],
+    ))
+    service.send_purchase_order(company_id, po.id)
+    with pytest.raises(HTTPException) as exc:
+        service.receive_goods(company_id, po.id, POReceiveInput(items=[
+            POReceiveItemInput(productId=test_setup["product_1_id"], quantityReceived=6.0),
+            POReceiveItemInput(productId=test_setup["product_1_id"], quantityReceived=6.0),
+        ]), test_setup["admin_user_id"])
+    assert exc.value.status_code == 400
+
+
+def test_close_partially_received_with_shortfall(session, test_setup):
+    company_id = test_setup["company_id"]
+    admin_id = test_setup["admin_user_id"]
+    service = PurchaseOrderService(session)
+    po = service.create_purchase_order(company_id, PurchaseOrderInput(
+        vendorId=test_setup["vendor_id"],
+        items=[POItemInput(productId=test_setup["product_1_id"], quantity=10.0, unitPrice=100.0)],
+    ))
+    service.send_purchase_order(company_id, po.id)
+    service.receive_goods(company_id, po.id, POReceiveInput(items=[
+        POReceiveItemInput(productId=test_setup["product_1_id"], quantityReceived=6.0),
+    ]), admin_id)
+
+    from app.modules.purchase_orders.schemas import POCloseShortfallInput
+    closed = service.close_with_shortfall(company_id, po.id, admin_id, "admin", POCloseShortfallInput(reason="Vendor confirmed the balance will not be supplied."))
+    assert closed.status == "closed_with_shortfall"
+    assert closed.closure_reason == "Vendor confirmed the balance will not be supplied."
+    assert closed.closed_by == admin_id
+
+    with pytest.raises(HTTPException) as exc:
+        service.receive_goods(company_id, po.id, POReceiveInput(items=[
+            POReceiveItemInput(productId=test_setup["product_1_id"], quantityReceived=1.0),
+        ]), admin_id)
+    assert exc.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc:
+        service.update_purchase_order(company_id, po.id, PurchaseOrderInput(
+            vendorId=test_setup["vendor_id"],
+            items=[POItemInput(productId=test_setup["product_1_id"], quantity=10.0, unitPrice=100.0)],
+        ))
+    assert exc.value.status_code == 400
+
+
 def test_pdf_generation_is_valid(session, test_setup):
     company_id = test_setup["company_id"]
     vendor_id = test_setup["vendor_id"]

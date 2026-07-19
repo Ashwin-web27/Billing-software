@@ -87,6 +87,11 @@ class PurchaseOrder(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by: Mapped[UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    closure_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     # Relationships
     items: Mapped[list["POItem"]] = relationship(

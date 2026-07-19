@@ -24,6 +24,13 @@ class ProductService:
             detail={"code": "INTERNAL_ERROR", "message": "Failed to generate unique barcode"},
         )
 
+    @staticmethod
+    def _validate_product_type(payload: ProductInput) -> None:
+        if payload.product_type not in {"raw_material", "finished_good", "trading_good", "service"}:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "VALIDATION_ERROR", "message": "Product type must be raw_material, finished_good, trading_good, or service."})
+        if payload.product_type == "service" and payload.opening_stock > 0:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={"code": "VALIDATION_ERROR", "message": "Services cannot have opening stock."})
+
     def list_products(self, company_id: UUID, page: int, limit: int, search: str | None = None) -> ProductListResponse:
         products = self.repository.list_by_company(company_id, page, limit, search)
         total = self.repository.count_by_company(company_id, search)
@@ -43,6 +50,7 @@ class ProductService:
         return ProductResponse.model_validate(product)
 
     def create_product(self, company_id: UUID, payload: ProductInput) -> ProductResponse:
+        self._validate_product_type(payload)
         # Validate gst_rate against company's active tax rates
         from app.modules.tax_rates.service import TaxRateService
         tax_rates = TaxRateService(self.db).list_tax_rates(company_id)
@@ -86,6 +94,7 @@ class ProductService:
             reorder_level=payload.reorder_level,
             unit_of_measure=payload.unit_of_measure,
             opening_stock=payload.opening_stock,
+            product_type=payload.product_type,
         )
         if payload.opening_stock > 0:
             from app.modules.inventory.models import StockLedger, TransactionType
@@ -102,6 +111,7 @@ class ProductService:
         return ProductResponse.model_validate(product)
 
     def update_product(self, company_id: UUID, product_id: UUID, payload: ProductInput) -> ProductResponse:
+        self._validate_product_type(payload)
         product = self.repository.get_by_id(product_id)
         if not product or product.company_id != company_id:
             raise HTTPException(
@@ -154,6 +164,7 @@ class ProductService:
             reorder_level=payload.reorder_level,
             unit_of_measure=payload.unit_of_measure,
             opening_stock=payload.opening_stock,
+            product_type=payload.product_type,
         )
         self.db.commit()
         return ProductResponse.model_validate(updated)

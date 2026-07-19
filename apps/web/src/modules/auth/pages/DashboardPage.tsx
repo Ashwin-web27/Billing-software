@@ -26,6 +26,7 @@ import { DashboardSummary } from "../../dashboard/DashboardSummary";
 import { UsersPage } from "../../users/UsersPage";
 import { InventoryPage } from "../../inventory/InventoryPage";
 import { PurchaseOrdersPage } from "../../purchase_orders/PurchaseOrdersPage";
+import { ProductionPage } from "../../production/ProductionPage";
 
 function getRoleBadgeClass(role: string) {
   switch (role) {
@@ -67,6 +68,7 @@ export function DashboardPage() {
     if (currentIsAdmin || currentPermissions.includes("products")) {
       available.push("products");
       available.push("inventory");
+      available.push("production");
     }
     if (currentIsAdmin || currentPermissions.includes("settings")) {
       available.push("settings");
@@ -302,6 +304,7 @@ export function DashboardPage() {
       {activeTab === "customers" && <CustomersPage />}
       {activeTab === "vendors" && <VendorsPage />}
       {activeTab === "purchase_orders" && <PurchaseOrdersPage />}
+      {activeTab === "production" && <ProductionPage />}
       {activeTab === "products" && <ProductsPage />}
       {activeTab === "inventory" && <InventoryPage />}
       {activeTab === "settings" && <CompanyPage />}

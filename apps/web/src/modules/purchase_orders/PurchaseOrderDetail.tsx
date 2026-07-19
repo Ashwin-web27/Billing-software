@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { ArrowLeft, Printer, Send, PackageOpen, Edit } from "lucide-react";
+import { ArrowLeft, Printer, Send, PackageOpen, Edit, CircleX } from "lucide-react";
 import { type PurchaseOrder, sendPurchaseOrder, getPoPdf } from "../auth/api";
 import { ReceiveGoodsModal } from "./ReceiveGoodsModal";
+import { CloseShortfallModal } from "./CloseShortfallModal";
+import { useAuthStore } from "../auth/store";
 
 interface PurchaseOrderDetailProps {
   po: PurchaseOrder;
@@ -14,6 +16,8 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [processing, setProcessing] = useState(false);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
+  const isAdmin = useAuthStore((state) => state.session?.activeCompany?.role === "admin");
 
   const handleSend = async () => {
     setError(undefined);
@@ -53,6 +57,8 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
         return "badge-partially";
       case "received":
         return "badge-received";
+      case "closed_with_shortfall":
+        return "badge-default";
       default:
         return "badge-default";
     }
@@ -127,7 +133,7 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
             </button>
           )}
 
-          {po.status !== "received" && (
+          {po.status === "draft" && (
             <button
               onClick={onEdit}
               style={{
@@ -145,6 +151,12 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
               }}
             >
               <Edit size={15} /> Edit PO
+            </button>
+          )}
+
+          {po.status === "partially_received" && isAdmin && (
+            <button onClick={() => setCloseModalOpen(true)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", backgroundColor: "#B45309", color: "white", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: 600, fontSize: 13 }}>
+              <CircleX size={15} /> Close with Shortfall
             </button>
           )}
 
@@ -208,6 +220,7 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
                 <strong style={{ color: "#1E293B" }}>Vendor Details:</strong>
                 <div style={{ marginTop: 4 }}>{po.vendorName}</div>
                 {po.notes && <div style={{ marginTop: 8 }}><i>Notes: {po.notes}</i></div>}
+                {po.closureReason && <div style={{ marginTop: 8, color: "#92400E" }}><strong>Closure reason:</strong> {po.closureReason}</div>}
               </div>
               <div>
                 <strong style={{ color: "#1E293B" }}>Payment Status:</strong>
@@ -451,6 +464,7 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
           }}
         />
       )}
+      {closeModalOpen && <CloseShortfallModal po={po} onClose={() => setCloseModalOpen(false)} onSuccess={() => { setCloseModalOpen(false); onRefresh(); }} />}
     </div>
   );
 }

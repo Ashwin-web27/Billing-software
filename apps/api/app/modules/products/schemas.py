@@ -13,6 +13,7 @@ class ProductInput(BaseModel):
     reorder_level: int = Field(default=0, ge=0, serialization_alias="reorderLevel")
     unit_of_measure: str = Field(default="pcs", min_length=1, max_length=50, serialization_alias="unitOfMeasure")
     opening_stock: float = Field(default=0.0, ge=0.0, serialization_alias="openingStock")
+    product_type: str = Field(default="trading_good", serialization_alias="productType")
 
     model_config = {
         "populate_by_name": True,
@@ -32,6 +33,7 @@ class ProductResponse(BaseModel):
     reorder_level: int = Field(serialization_alias="reorderLevel")
     unit_of_measure: str = Field(serialization_alias="unitOfMeasure")
     opening_stock: float = Field(serialization_alias="openingStock")
+    product_type: str = Field(serialization_alias="productType")
 
     model_config = {
         "populate_by_name": True,

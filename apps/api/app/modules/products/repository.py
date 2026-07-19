@@ -98,7 +98,7 @@ class ProductRepository:
         )
         return list(self.db.scalars(stmt).all())
 
-    def create(self, company_id: UUID, name: str, sku: str, hsn_sac_code: str, gst_rate: float, cost_price: float | None, selling_price: float, barcode: str | None, reorder_level: int, unit_of_measure: str, opening_stock: float) -> Product:
+    def create(self, company_id: UUID, name: str, sku: str, hsn_sac_code: str, gst_rate: float, cost_price: float | None, selling_price: float, barcode: str | None, reorder_level: int, unit_of_measure: str, opening_stock: float, product_type: str) -> Product:
         product = Product(
             company_id=company_id,
             name=name,
@@ -111,12 +111,13 @@ class ProductRepository:
             reorder_level=reorder_level,
             unit_of_measure=unit_of_measure,
             opening_stock=opening_stock,
+            product_type=product_type,
         )
         self.db.add(product)
         self.db.flush()
         return product
 
-    def update(self, product: Product, name: str, sku: str, hsn_sac_code: str, gst_rate: float, cost_price: float | None, selling_price: float, barcode: str | None, reorder_level: int, unit_of_measure: str, opening_stock: float) -> Product:
+    def update(self, product: Product, name: str, sku: str, hsn_sac_code: str, gst_rate: float, cost_price: float | None, selling_price: float, barcode: str | None, reorder_level: int, unit_of_measure: str, opening_stock: float, product_type: str) -> Product:
         product.name = name
         product.sku = sku
         product.hsn_sac_code = hsn_sac_code
@@ -127,6 +128,7 @@ class ProductRepository:
         product.reorder_level = reorder_level
         product.unit_of_measure = unit_of_measure
         product.opening_stock = opening_stock
+        product.product_type = product_type
         self.db.flush()
         return product
 

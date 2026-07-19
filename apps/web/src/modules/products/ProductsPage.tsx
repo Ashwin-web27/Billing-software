@@ -28,6 +28,7 @@ const productSchema = z.object({
   reorderLevel: z.coerce.number().min(0),
   unitOfMeasure: z.string().min(1, "Unit of measure is required"),
   openingStock: z.coerce.number().min(0),
+  productType: z.enum(["raw_material", "finished_good", "trading_good", "service"]),
 });
 
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -104,6 +105,7 @@ export function ProductsPage() {
       reorderLevel: 0,
       unitOfMeasure: "pcs",
       openingStock: 0,
+      productType: "trading_good",
     });
     setModalOpen(true);
   };
@@ -121,6 +123,7 @@ export function ProductsPage() {
       reorderLevel: product.reorderLevel,
       unitOfMeasure: product.unitOfMeasure,
       openingStock: product.openingStock,
+      productType: product.productType,
     });
     setModalOpen(true);
   };
@@ -138,6 +141,7 @@ export function ProductsPage() {
         reorderLevel: values.reorderLevel,
         unitOfMeasure: values.unitOfMeasure,
         openingStock: values.openingStock,
+        productType: values.productType,
       };
 
       if (editingProduct) {
@@ -212,6 +216,7 @@ export function ProductsPage() {
               <th>GST Rate</th>
               <th>Cost Price</th>
               <th>Selling Price</th>
+              <th>Type</th>
               <th>Unit</th>
               <th>Opening Stock</th>
               <th>Barcode</th>
@@ -222,13 +227,13 @@ export function ProductsPage() {
           <tbody>
             {loading || isPending ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: "center", padding: 24 }}>
+                <td colSpan={12} style={{ textAlign: "center", padding: 24 }}>
                   <span className="btn-spinner" style={{ borderColor: "var(--primary)" }} /> Loading...
                 </td>
               </tr>
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: "center", padding: 24 }}>
+                <td colSpan={12} style={{ textAlign: "center", padding: 24 }}>
                   No products found. Add your catalog items to begin invoicing and inventory tracking.
                 </td>
               </tr>
@@ -241,6 +246,7 @@ export function ProductsPage() {
                   <td>{p.gstRate}%</td>
                   <td>{p.costPrice ? `₹${p.costPrice.toLocaleString()}` : <span style={{ color: "var(--muted)" }}>N/A</span>}</td>
                   <td style={{ fontWeight: 600, color: "var(--text)" }}>₹{p.sellingPrice.toLocaleString()}</td>
+                  <td>{p.productType.replaceAll("_", " ")}</td>
                   <td>{p.unitOfMeasure}</td>
                   <td>{p.openingStock}</td>
                   <td>
@@ -374,6 +380,19 @@ export function ProductsPage() {
                     <input {...register("unitOfMeasure")} placeholder="e.g. pcs, kg, box" />
                   </div>
                   {errors.unitOfMeasure && <p className="form-error-text">{errors.unitOfMeasure.message}</p>}
+                </div>
+
+                <div className="form-group">
+                  <label>Product Type</label>
+                  <div className="input-wrapper">
+                    <select {...register("productType")}> 
+                      <option value="trading_good">Trading Good</option>
+                      <option value="raw_material">Raw Material</option>
+                      <option value="finished_good">Finished Good</option>
+                      <option value="service">Service</option>
+                    </select>
+                  </div>
+                  {errors.productType && <p className="form-error-text">{errors.productType.message}</p>}
                 </div>
 
                 <div className="form-group">

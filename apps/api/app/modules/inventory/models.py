@@ -19,6 +19,8 @@ class TransactionType(str, Enum):
     DAMAGE = "damage"
     EXPIRED = "expired"
     LOST = "lost"
+    PRODUCTION_CONSUMPTION = "production_consumption"
+    PRODUCTION_OUTPUT = "production_output"
 
 
 class StockLedger(Base):
