@@ -36,6 +36,21 @@ export async function resendOtp(userId: string): Promise<void> {
   await client.post("/auth/resend-otp", { userId });
 }
 
+export interface ForgotPasswordResponse {
+  message: string;
+  emailMasked: string;
+  expiresInSeconds: number;
+}
+
+export async function forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+  return (await client.post<ForgotPasswordResponse>("/auth/forgot-password", { email })).data;
+}
+
+export async function resetPassword(payload: { email: string; otp: string; newPassword: string }): Promise<void> {
+  await client.post("/auth/reset-password", payload);
+}
+
+
 export async function login(email: string, password: string): Promise<Session> {
   return (await client.post<Session>("/auth/login", { email, password })).data;
 }
@@ -1250,8 +1265,22 @@ export interface GSTR1Row {
   totalAmount: number;
 }
 
+export interface StateSummaryRow {
+  state: string;
+  supplyType: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
 export interface GSTR1Response {
   data: GSTR1Row[];
+  b2b: GSTR1Row[];
+  b2c: GSTR1Row[];
+  hsnSummary: HSNSummaryRow[];
+  stateSummary: StateSummaryRow[];
   summary: {
     total_invoices: number;
     total_taxable_value: number;
@@ -1275,8 +1304,22 @@ export interface GSTR2Row {
   totalAmount: number;
 }
 
+export interface GSTR2GroupedRow {
+  vendorGstin: string | null;
+  vendorName: string;
+  hsnSacCode: string;
+  taxType: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
 export interface GSTR2Response {
   data: GSTR2Row[];
+  groupedData: GSTR2GroupedRow[];
+  hsnSummary: HSNSummaryRow[];
   summary: {
     total_pos: number;
     total_taxable_value: number;

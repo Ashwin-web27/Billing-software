@@ -154,3 +154,26 @@ class CreateCompanyRequest(BaseModel):
     @classmethod
     def trim_gstin(cls, value: str | None) -> str | None:
         return value.strip() or None if value else None
+
+
+# -------------------------------------------------------------------------
+# Password Reset
+# -------------------------------------------------------------------------
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordResponse(APIModel):
+    message: str
+    email_masked: str = Field(serialization_alias="emailMasked")
+    expires_in_seconds: int = Field(serialization_alias="expiresInSeconds")
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=8, validation_alias="newPassword")
+

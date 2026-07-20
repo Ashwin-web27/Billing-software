@@ -60,6 +60,12 @@ class NotificationService:
         document_id: UUID
     ) -> NotificationLog:
         """Creates a queued notification log record."""
+        # Auto-transition quotation status from draft to sent on sharing
+        if document_type.lower() == "quotation":
+            q = self.db.query(Quotation).filter(Quotation.id == document_id).first()
+            if q and q.status.lower() == "draft":
+                q.status = "sent"
+
         log = NotificationLog(
             id=id,
             company_id=company_id,

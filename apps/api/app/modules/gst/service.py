@@ -17,6 +17,8 @@ from app.modules.gst.schemas import (
     GSTR1Row,
     GSTR2Response,
     GSTR2Row,
+    GSTR2GroupedRow,
+    StateSummaryRow,
     HSNSummaryResponse,
     HSNSummaryRow,
     GSTSummaryResponse,
@@ -39,6 +41,7 @@ class GSTService:
 
     def get_gstr1(self, company_id: UUID, filters: GSTFilters) -> GSTR1Response:
         invoices = self.repo.get_finalized_invoices(company_id, filters)
+        company_state = self._get_company_state(company_id)
 
         rows = []
         for inv in invoices:
@@ -56,6 +59,35 @@ class GSTService:
                 totalAmount=float(inv.total_amount)
             ))
 
+        b2b = [r for r in rows if r.customer_gstin and r.customer_gstin.strip()]
+        b2c = [r for r in rows if not r.customer_gstin or not r.customer_gstin.strip()]
+        
+        hsn_summary = self.get_hsn_summary(company_id, filters).data
+
+        state_map = {}
+        for r in rows:
+            state = r.place_of_supply.strip()
+            is_intra = state.lower() == company_state.lower()
+            supply_type = "Intra-state" if is_intra else "Inter-state"
+            key = (state, supply_type)
+            if key not in state_map:
+                state_map[key] = {
+                    "state": state,
+                    "supplyType": supply_type,
+                    "taxableValue": 0.0,
+                    "cgst": 0.0,
+                    "sgst": 0.0,
+                    "igst": 0.0,
+                    "totalAmount": 0.0
+                }
+            state_map[key]["taxableValue"] += r.taxable_value
+            state_map[key]["cgst"] += r.cgst
+            state_map[key]["sgst"] += r.sgst
+            state_map[key]["igst"] += r.igst
+            state_map[key]["totalAmount"] += r.total_amount
+
+        state_summary = [StateSummaryRow(**s) for s in state_map.values()]
+
         summary = {
             "total_invoices": len(rows),
             "total_taxable_value": sum(r.taxable_value for r in rows),
@@ -65,7 +97,14 @@ class GSTService:
             "total_amount": sum(r.total_amount for r in rows),
         }
 
-        return GSTR1Response(data=rows, summary=summary)
+        return GSTR1Response(
+            data=rows,
+            b2b=b2b,
+            b2c=b2c,
+            hsn_summary=hsn_summary,
+            state_summary=state_summary,
+            summary=summary
+        )
 
     def get_gstr2(self, company_id: UUID, filters: GSTFilters) -> GSTR2Response:
         pos = self.repo.get_non_draft_purchase_orders(company_id, filters)
@@ -73,12 +112,10 @@ class GSTService:
 
         rows = []
         for po in pos:
-            # Recompute PO totals
             subtotal = sum(float(item.quantity) * float(item.unit_price) for item in po.items)
             gst_total = sum(float(item.quantity) * float(item.unit_price) * (float(item.gst_rate) / 100.0) for item in po.items)
             total_amount = subtotal + gst_total
 
-            # Split tax based on intra vs inter-state
             if po.vendor.state.lower().strip() == company_state.lower().strip():
                 cgst = gst_total / 2.0
                 sgst = gst_total / 2.0
@@ -101,6 +138,93 @@ class GSTService:
                 totalAmount=total_amount
             ))
 
+        grouped_map = {}
+        for po in pos:
+            v_gstin = po.vendor.gstin or "Unregistered"
+            v_name = po.vendor.name
+            is_intra = po.vendor.state.lower().strip() == company_state.lower().strip()
+            tax_type = "CGST+SGST" if is_intra else "IGST"
+            
+            for item in po.items:
+                hsn = item.product.hsn_sac_code or "N/A"
+                key = (v_gstin, hsn, tax_type)
+                qty = float(item.quantity)
+                price = float(item.unit_price)
+                taxable = qty * price
+                tax = taxable * (float(item.gst_rate) / 100.0)
+                
+                if is_intra:
+                    cgst = tax / 2.0
+                    sgst = tax / 2.0
+                    igst = 0.0
+                else:
+                    cgst = 0.0
+                    sgst = 0.0
+                    igst = tax
+                total = taxable + tax
+                
+                if key not in grouped_map:
+                    grouped_map[key] = {
+                        "vendorGstin": po.vendor.gstin,
+                        "vendorName": v_name,
+                        "hsnSacCode": hsn,
+                        "taxType": tax_type,
+                        "taxableValue": 0.0,
+                        "cgst": 0.0,
+                        "sgst": 0.0,
+                        "igst": 0.0,
+                        "totalAmount": 0.0
+                    }
+                grouped_map[key]["taxableValue"] += taxable
+                grouped_map[key]["cgst"] += cgst
+                grouped_map[key]["sgst"] += sgst
+                grouped_map[key]["igst"] += igst
+                grouped_map[key]["totalAmount"] += total
+                
+        grouped_data = [GSTR2GroupedRow(**g) for g in grouped_map.values()]
+
+        hsn_map = {}
+        for po in pos:
+            is_intra = po.vendor.state.lower().strip() == company_state.lower().strip()
+            for item in po.items:
+                code = item.product.hsn_sac_code or "N/A"
+                qty = float(item.quantity)
+                price = float(item.unit_price)
+                taxable = qty * price
+                tax = taxable * (float(item.gst_rate) / 100.0)
+                
+                if is_intra:
+                    cgst = tax / 2.0
+                    sgst = tax / 2.0
+                    igst = 0.0
+                else:
+                    cgst = 0.0
+                    sgst = 0.0
+                    igst = tax
+                total = taxable + tax
+                
+                if code not in hsn_map:
+                    hsn_map[code] = {
+                        "hsn_sac_code": code,
+                        "description": item.product.name,
+                        "uom": item.product.unit_of_measure,
+                        "total_quantity": 0.0,
+                        "total_value": 0.0,
+                        "taxable_value": 0.0,
+                        "cgst": 0.0,
+                        "sgst": 0.0,
+                        "igst": 0.0,
+                        "total_amount": 0.0,
+                    }
+                hsn_map[code]["total_quantity"] += qty
+                hsn_map[code]["total_value"] += total
+                hsn_map[code]["taxable_value"] += taxable
+                hsn_map[code]["cgst"] += cgst
+                hsn_map[code]["sgst"] += sgst
+                hsn_map[code]["igst"] += igst
+                hsn_map[code]["total_amount"] += total
+        hsn_summary = [HSNSummaryRow(**h) for h in hsn_map.values()]
+
         summary = {
             "total_pos": len(rows),
             "total_taxable_value": sum(r.taxable_value for r in rows),
@@ -110,25 +234,22 @@ class GSTService:
             "total_amount": sum(r.total_amount for r in rows),
         }
 
-        return GSTR2Response(data=rows, summary=summary)
+        return GSTR2Response(
+            data=rows,
+            grouped_data=grouped_data,
+            hsn_summary=hsn_summary,
+            summary=summary
+        )
 
     def get_hsn_summary(self, company_id: UUID, filters: GSTFilters) -> HSNSummaryResponse:
         invoices = self.repo.get_finalized_invoices(company_id, filters)
 
         hsn_map = {}
         for inv in invoices:
-            # Check intra vs inter state for tax splitting
-            # Wait, invoice already splits cgst, sgst, igst at item level or invoice level?
-            # Let's split cgst/sgst/igst at item level based on place_of_supply and customer state
-            # Wait, let's check InvoiceItem columns: it has tax_amount, total.
-            # But it doesn't split cgst/sgst/igst on InvoiceItem directly.
-            # We can figure out how the tax was split: if inv.igst > 0, then igst = item.tax_amount, cgst=0, sgst=0.
-            # Else, cgst = item.tax_amount / 2, sgst = item.tax_amount / 2, igst = 0.
-            # This is 100% correct and mathematically matches the invoice-level cgst/sgst/igst!
             is_interstate = float(inv.igst) > 0.0
 
             for item in inv.items:
-                code = item.hsn_sac_code or "N/A"
+                code = item.product.hsn_sac_code or "N/A"
                 qty = float(item.quantity)
                 tax = float(item.tax_amount)
                 item_subtotal = qty * float(item.unit_price) - float(item.discount)
@@ -223,19 +344,65 @@ class GSTService:
 
         if report_type == "gstr1":
             res = self.get_gstr1(company_id, filters)
-            writer.writerow(["Invoice Number", "Invoice Date", "Customer Name", "Customer GSTIN", "Place of Supply", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
-            for r in res.data:
-                writer.writerow([r.invoice_number, r.invoice_date.strftime("%Y-%m-%d"), r.customer_name, r.customer_gstin or "N/A", r.place_of_supply, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            
+            writer.writerow(["--- GSTR-1 OUTWARD SUPPLIES ---"])
             writer.writerow([])
-            writer.writerow(["TOTALS", "", "", "", "", res.summary["total_taxable_value"], res.summary["total_cgst"], res.summary["total_sgst"], res.summary["total_igst"], res.summary["total_amount"]])
+            
+            writer.writerow(["B2B SECTION (Registered Invoices)"])
+            writer.writerow(["Invoice Number", "Invoice Date", "Customer Name", "Customer GSTIN", "Place of Supply", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.b2b:
+                writer.writerow([r.invoice_number, r.invoice_date.strftime("%Y-%m-%d"), r.customer_name, r.customer_gstin, r.place_of_supply, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["B2C SECTION (Unregistered Invoices)"])
+            writer.writerow(["Invoice Number", "Invoice Date", "Customer Name", "Place of Supply", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.b2c:
+                writer.writerow([r.invoice_number, r.invoice_date.strftime("%Y-%m-%d"), r.customer_name, r.place_of_supply, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["HSN SUMMARY SECTION"])
+            writer.writerow(["HSN/SAC", "Description", "UOM", "Total Quantity", "Total Value", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.hsn_summary:
+                writer.writerow([r.hsn_sac_code, r.description or "", r.uom, r.total_quantity, r.total_value, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["STATE SUMMARY SECTION"])
+            writer.writerow(["State", "Supply Type", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.state_summary:
+                writer.writerow([r.state, r.supply_type, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["SUMMARY TOTALS"])
+            writer.writerow(["Total Invoices", "Total Taxable Value", "Total CGST", "Total SGST", "Total IGST", "Total Amount"])
+            writer.writerow([res.summary["total_invoices"], res.summary["total_taxable_value"], res.summary["total_cgst"], res.summary["total_sgst"], res.summary["total_igst"], res.summary["total_amount"]])
         
         elif report_type == "gstr2":
             res = self.get_gstr2(company_id, filters)
+            
+            writer.writerow(["--- GSTR-2 INWARD SUPPLIES ---"])
+            writer.writerow([])
+            
+            writer.writerow(["INWARD SUPPLIES DETAILS (POs)"])
             writer.writerow(["PO Number", "PO Date", "Vendor Name", "Vendor GSTIN", "State", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
             for r in res.data:
                 writer.writerow([r.po_number, r.po_date.strftime("%Y-%m-%d"), r.vendor_name, r.vendor_gstin or "N/A", r.state, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
             writer.writerow([])
-            writer.writerow(["TOTALS", "", "", "", "", res.summary["total_taxable_value"], res.summary["total_cgst"], res.summary["total_sgst"], res.summary["total_igst"], res.summary["total_amount"]])
+
+            writer.writerow(["GROUPED BY VENDOR, HSN, & TAX TYPE"])
+            writer.writerow(["Vendor GSTIN", "Vendor Name", "HSN/SAC", "Tax Type", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.grouped_data:
+                writer.writerow([r.vendor_gstin or "N/A", r.vendor_name, r.hsn_sac_code, r.tax_type, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["HSN SUMMARY SECTION"])
+            writer.writerow(["HSN/SAC", "Description", "UOM", "Total Quantity", "Total Value", "Taxable Value", "CGST", "SGST", "IGST", "Total Amount"])
+            for r in res.hsn_summary:
+                writer.writerow([r.hsn_sac_code, r.description or "", r.uom, r.total_quantity, r.total_value, r.taxable_value, r.cgst, r.sgst, r.igst, r.total_amount])
+            writer.writerow([])
+
+            writer.writerow(["SUMMARY TOTALS"])
+            writer.writerow(["Total POs", "Total Taxable Value", "Total CGST", "Total SGST", "Total IGST", "Total Amount"])
+            writer.writerow([res.summary["total_pos"], res.summary["total_taxable_value"], res.summary["total_cgst"], res.summary["total_sgst"], res.summary["total_igst"], res.summary["total_amount"]])
 
         elif report_type == "hsn":
             res = self.get_hsn_summary(company_id, filters)

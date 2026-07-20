@@ -118,6 +118,11 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
   };
 
   const addProductToInvoice = (product: Product) => {
+    if (!product.hsnSacCode || !product.hsnSacCode.trim()) {
+      setError(`Cannot add product '${product.name}': HSN/SAC code is mandatory on invoice line items.`);
+      return;
+    }
+
     if (lineItems.some((item) => item.productId === product.id)) {
       setError(`Product '${product.name}' is already added.`);
       return;
@@ -173,17 +178,16 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
 
   const calculatedItems = lineItems.map((item) => {
     const gross = item.quantity * item.unitPrice;
-    const taxable = gross - item.discount;
-    const tax = taxable * (item.gstRate / 100);
-    const total = taxable + tax;
+    const tax = gross * (item.gstRate / 100);
+    const total = gross + tax; // Line total = (qty * unit_price) + tax_amount
 
-    subtotal += taxable;
+    subtotal += gross;
     totalTax += tax;
     totalDiscount += item.discount;
 
     return {
       ...item,
-      taxable,
+      taxable: gross,
       tax,
       total,
     };
@@ -192,7 +196,7 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
   const cgst = isIntrastate ? totalTax / 2 : 0;
   const sgst = isIntrastate ? totalTax / 2 : 0;
   const igst = !isIntrastate ? totalTax : 0;
-  const grandTotal = subtotal + cgst + sgst + igst;
+  const grandTotal = (subtotal + totalTax) - totalDiscount; // Invoice total = SUM(line totals) - discount
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

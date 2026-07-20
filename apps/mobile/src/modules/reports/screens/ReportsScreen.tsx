@@ -16,13 +16,16 @@ import {
   getInventoryReport,
   getFinancialReport,
   downloadReportFile,
+  getGstSummary,
+  downloadGstFile,
   type SalesReportResponse,
   type PurchaseReportResponse,
   type InventoryReportResponse,
-  type FinancialReportResponse
+  type FinancialReportResponse,
+  type GSTSummaryResponse
 } from "../../auth/api";
 
-type ReportType = "sales" | "purchases" | "inventory" | "financial";
+type ReportType = "sales" | "purchases" | "inventory" | "financial" | "gst";
 
 export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const [activeReport, setActiveReport] = useState<ReportType>("sales");
@@ -35,6 +38,7 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const [purchaseData, setPurchaseData] = useState<PurchaseReportResponse | null>(null);
   const [inventoryData, setInventoryData] = useState<InventoryReportResponse | null>(null);
   const [financialData, setFinancialData] = useState<FinancialReportResponse | null>(null);
+  const [gstData, setGstData] = useState<GSTSummaryResponse | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +65,9 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       } else if (activeReport === "financial") {
         const res = await getFinancialReport(filters);
         setFinancialData(res);
+      } else if (activeReport === "gst") {
+        const res = await getGstSummary(filters);
+        setGstData(res);
       }
     } catch (err) {
       setError("Failed to fetch report data.");
@@ -74,6 +81,7 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   }, [activeReport, startDate, endDate, groupBy]);
 
   const handleExport = async (format: "csv" | "pdf") => {
+    if (activeReport === "gst") return; // GST uses its own download buttons
     try {
       const filters = {
         startDate: startDate ? new Date(startDate).toISOString() : undefined,
@@ -104,7 +112,7 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       {/* Segmented Reports Tabs */}
       <View style={styles.tabContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScrollContent}>
-          {(["sales", "purchases", "inventory", "financial"] as ReportType[]).map((type) => (
+          {(["sales", "purchases", "inventory", "financial", "gst"] as ReportType[]).map((type) => (
             <TouchableOpacity
               key={type}
               style={[styles.tabButton, activeReport === type && styles.tabButtonActive]}
@@ -115,6 +123,7 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 {type === "purchases" && "Purchases"}
                 {type === "inventory" && "Inventory"}
                 {type === "financial" && "Receivables"}
+                {type === "gst" && "GST Compliance"}
               </Text>
             </TouchableOpacity>
           ))}
@@ -167,16 +176,18 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
           )}
 
           {/* Export buttons */}
-          <View style={styles.exportButtonsRow}>
-            <TouchableOpacity style={styles.exportButtonSecondary} onPress={() => handleExport("csv")}>
-              <Download size={14} color="#475569" />
-              <Text style={styles.exportButtonSecondaryText}>Export CSV</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.exportButtonPrimary} onPress={() => handleExport("pdf")}>
-              <FileText size={14} color="white" />
-              <Text style={styles.exportButtonPrimaryText}>Export PDF</Text>
-            </TouchableOpacity>
-          </View>
+          {activeReport !== "gst" && (
+            <View style={styles.exportButtonsRow}>
+              <TouchableOpacity style={styles.exportButtonSecondary} onPress={() => handleExport("csv")}>
+                <Download size={14} color="#475569" />
+                <Text style={styles.exportButtonSecondaryText}>Export CSV</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.exportButtonPrimary} onPress={() => handleExport("pdf")}>
+                <FileText size={14} color="white" />
+                <Text style={styles.exportButtonPrimaryText}>Export PDF</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
         {loading && (
@@ -433,6 +444,187 @@ export function ReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 {financialData.data.length === 0 && (
                   <Text style={styles.emptyResultsText}>No customer balances found.</Text>
                 )}
+              </View>
+            )}
+
+            {/* GST Dashboard Panel */}
+            {activeReport === "gst" && gstData && (
+              <View style={{ gap: 14 }}>
+                {/* Stats Grid */}
+                <View style={styles.statsGrid}>
+                  <View style={[styles.statsCard, { borderTopColor: "#EF4444" }]}>
+                    <Text style={styles.statsCardLabel}>Net GST Liability</Text>
+                    <Text style={[styles.statsCardValue, { color: "#DC2626", fontSize: 18 }]}>
+                      ₹{gstData.netTotalLiability.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                    </Text>
+                  </View>
+                  <View style={[styles.statsCard, { borderTopColor: "#3B82F6" }]}>
+                    <Text style={styles.statsCardLabel}>Outward GST</Text>
+                    <Text style={[styles.statsCardValue, { color: "#2563EB", fontSize: 18 }]}>
+                      ₹{gstData.totalSalesGst.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                    </Text>
+                  </View>
+                  <View style={[styles.statsCard, { borderTopColor: "#10B981" }]}>
+                    <Text style={styles.statsCardLabel}>Inward GST (ITC)</Text>
+                    <Text style={[styles.statsCardValue, { color: "#059669", fontSize: 18 }]}>
+                      ₹{gstData.totalPurchaseGst.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Liability Breakdown */}
+                <View style={styles.dataCard}>
+                  <View style={styles.dataCardHeader}>
+                    <Text style={styles.dataCardTitle}>Net GST Liability Breakdown</Text>
+                  </View>
+                  <View style={styles.dataCardBody}>
+                    <View style={styles.dataCardRow}>
+                      <Text style={styles.dataLabel}>Net CGST Liability</Text>
+                      <Text style={styles.dataVal}>₹{gstData.netCgstLiability.toFixed(2)}</Text>
+                    </View>
+                    <View style={styles.dataCardRow}>
+                      <Text style={styles.dataLabel}>Net SGST Liability</Text>
+                      <Text style={styles.dataVal}>₹{gstData.netSgstLiability.toFixed(2)}</Text>
+                    </View>
+                    <View style={styles.dataCardRow}>
+                      <Text style={styles.dataLabel}>Net IGST Liability</Text>
+                      <Text style={styles.dataVal}>₹{gstData.netIgstLiability.toFixed(2)}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Return Downloads */}
+                <Text style={styles.sectionHeaderTitle}>Download GST Returns & Summary Reports</Text>
+                
+                {/* GSTR-1 Card */}
+                <View style={styles.dataCard}>
+                  <View style={[styles.dataCardHeader, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
+                    <Text style={[styles.dataCardTitle, { color: "#1E3A8A" }]}>GSTR-1 Outward Supplies</Text>
+                    <Text style={{ fontSize: 11, color: "#64748B" }}>Sales Register</Text>
+                  </View>
+                  <View style={styles.dataCardBody}>
+                    <Text style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>
+                      Contains section-wise details of sales invoices (B2B, B2C, HSN grouping, State-wise summary).
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.exportButtonSecondary, { flex: 1 }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("gstr1", "csv", { startDate, endDate });
+                            Alert.alert("Success", "GSTR-1 CSV report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download GSTR-1 CSV.");
+                          }
+                        }}
+                      >
+                        <Download size={14} color="#475569" />
+                        <Text style={styles.exportButtonSecondaryText}>CSV Format</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.exportButtonPrimary, { flex: 1, backgroundColor: "#1E3A8A" }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("gstr1", "pdf", { startDate, endDate });
+                            Alert.alert("Success", "GSTR-1 PDF report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download GSTR-1 PDF.");
+                          }
+                        }}
+                      >
+                        <FileText size={14} color="white" />
+                        <Text style={styles.exportButtonPrimaryText}>PDF Format</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                {/* GSTR-2 Card */}
+                <View style={styles.dataCard}>
+                  <View style={[styles.dataCardHeader, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
+                    <Text style={[styles.dataCardTitle, { color: "#0F766E" }]}>GSTR-2 Inward Supplies</Text>
+                    <Text style={{ fontSize: 11, color: "#64748B" }}>Purchases Register</Text>
+                  </View>
+                  <View style={styles.dataCardBody}>
+                    <Text style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>
+                      Contains details of inward purchase orders, vendor ITC mapping, and HSN purchase summary.
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.exportButtonSecondary, { flex: 1 }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("gstr2", "csv", { startDate, endDate });
+                            Alert.alert("Success", "GSTR-2 CSV report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download GSTR-2 CSV.");
+                          }
+                        }}
+                      >
+                        <Download size={14} color="#475569" />
+                        <Text style={styles.exportButtonSecondaryText}>CSV Format</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.exportButtonPrimary, { flex: 1, backgroundColor: "#0F766E" }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("gstr2", "pdf", { startDate, endDate });
+                            Alert.alert("Success", "GSTR-2 PDF report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download GSTR-2 PDF.");
+                          }
+                        }}
+                      >
+                        <FileText size={14} color="white" />
+                        <Text style={styles.exportButtonPrimaryText}>PDF Format</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                {/* HSN Summary Card */}
+                <View style={styles.dataCard}>
+                  <View style={[styles.dataCardHeader, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
+                    <Text style={[styles.dataCardTitle, { color: "#6B21A8" }]}>HSN/SAC Outward Summary</Text>
+                    <Text style={{ fontSize: 11, color: "#64748B" }}>HSN Summary</Text>
+                  </View>
+                  <View style={styles.dataCardBody}>
+                    <Text style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>
+                      Summarized outbound supplies grouped by HSN/SAC codes, quantities, and tax values.
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.exportButtonSecondary, { flex: 1 }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("hsn", "csv", { startDate, endDate });
+                            Alert.alert("Success", "HSN CSV report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download HSN CSV.");
+                          }
+                        }}
+                      >
+                        <Download size={14} color="#475569" />
+                        <Text style={styles.exportButtonSecondaryText}>CSV Format</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.exportButtonPrimary, { flex: 1, backgroundColor: "#6B21A8" }]}
+                        onPress={async () => {
+                          try {
+                            const blob = await downloadGstFile("hsn", "pdf", { startDate, endDate });
+                            Alert.alert("Success", "HSN PDF report downloaded successfully.");
+                          } catch {
+                            Alert.alert("Error", "Failed to download HSN PDF.");
+                          }
+                        }}
+                      >
+                        <FileText size={14} color="white" />
+                        <Text style={styles.exportButtonPrimaryText}>PDF Format</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
               </View>
             )}
           </View>

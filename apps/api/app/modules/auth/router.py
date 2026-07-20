@@ -18,6 +18,9 @@ from app.modules.auth.schemas import (
     UserCompanyResponse,
     VerifyEmailRequest,
     VerifyEmailResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    ResetPasswordRequest,
 )
 from app.modules.auth.service import (
     AccountLockedError,
@@ -31,6 +34,7 @@ from app.modules.auth.service import (
     OtpExpiredError,
     UserAlreadyExistsError,
     VerificationNotFoundError,
+    UserNotFoundError,
 )
 from app.shared.middleware.authenticate import CurrentUser
 from app.shared.middleware.rate_limiter import LoginRateLimiter, RateLimitExceededError
@@ -229,3 +233,51 @@ def switch_company(
             detail={"code": "COMPANY_ACCESS_DENIED", "message": "User is not a member of this company"},
         ) from exc
     return SwitchCompanyResponse(access_token=access_token, company=company)
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse, response_model_by_alias=True)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> ForgotPasswordResponse:
+    try:
+        email_masked, expires_in_seconds = AuthService(db).forgot_password(payload.email)
+        return ForgotPasswordResponse(
+            message="Verification code sent successfully.",
+            email_masked=email_masked,
+            expires_in_seconds=expires_in_seconds
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "No account found with this email address."},
+        ) from exc
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        AuthService(db).reset_password(
+            email=payload.email,
+            otp=payload.otp,
+            new_password=payload.new_password
+        )
+        return {"message": "Your password has been reset successfully."}
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "No account found with this email address."},
+        ) from exc
+    except VerificationNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "No active password reset request found."},
+        ) from exc
+    except OtpExpiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "OTP_EXPIRED", "message": "This code has expired. Request a new one."},
+        ) from exc
+    except InvalidOtpError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_OTP", "message": "That code isn't correct."},
+        ) from exc
+

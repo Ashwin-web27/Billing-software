@@ -171,179 +171,435 @@ export function GSTReportsPage() {
           {activeTab === "summary" && summaryData && (
             <div>
               {/* Computation Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "24px", marginBottom: "24px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "24px" }}>
                 {/* Sales Output Liability */}
-                <div className="db-card" style={{ borderLeft: "4px solid #3B82F6" }}>
-                  <h3 style={{ color: "#3B82F6", fontSize: "15px", fontWeight: 600, marginBottom: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <div className="db-card" style={{ flexDirection: "column", alignItems: "stretch", borderLeft: "4px solid #3B82F6", padding: "24px" }}>
+                  <h3 style={{ color: "#3B82F6", fontSize: "15px", fontWeight: 600, marginBottom: "16px" }}>
                     Outward Supplies (Output Tax Liability)
                   </h3>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>Taxable Sales:</span>
-                    <span style={{ fontWeight: 600 }}>₹{summaryData.totalSalesTaxable.toFixed(2)}</span>
+                    <span style={{ fontWeight: 600, fontSize: "14px" }}>₹{summaryData.totalSalesTaxable.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>CGST Liability:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalSalesCgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalSalesCgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>SGST Liability:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalSalesSgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalSalesSgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>IGST Liability:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalSalesIgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalSalesIgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ borderTop: "1px dashed #E2E8F0", marginTop: "12px", paddingTop: "8px", display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
+                  <div style={{ borderTop: "1px dashed #E2E8F0", marginTop: "8px", paddingTop: "12px", display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
                     <span>Total Output Tax:</span>
-                    <span style={{ color: "#3B82F6" }}>₹{summaryData.totalSalesGst.toFixed(2)}</span>
+                    <span style={{ color: "#3B82F6", fontSize: "15px" }}>₹{summaryData.totalSalesGst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
                 </div>
 
                 {/* Purchase Input Tax Credit */}
-                <div className="db-card" style={{ borderLeft: "4px solid #10B981" }}>
-                  <h3 style={{ color: "#10B981", fontSize: "15px", fontWeight: 600, marginBottom: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
+                <div className="db-card" style={{ flexDirection: "column", alignItems: "stretch", borderLeft: "4px solid #10B981", padding: "24px" }}>
+                  <h3 style={{ color: "#10B981", fontSize: "15px", fontWeight: 600, marginBottom: "16px" }}>
                     Inward Supplies (Input Tax Credit Available)
                   </h3>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>Taxable Purchases:</span>
-                    <span style={{ fontWeight: 600 }}>₹{summaryData.totalPurchaseTaxable.toFixed(2)}</span>
+                    <span style={{ fontWeight: 600, fontSize: "14px" }}>₹{summaryData.totalPurchaseTaxable.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>CGST Credit:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalPurchaseCgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalPurchaseCgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>SGST Credit:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalPurchaseSgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalPurchaseSgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ color: "#64748B", fontSize: "14px" }}>IGST Credit:</span>
-                    <span style={{ fontWeight: 500 }}>₹{summaryData.totalPurchaseIgst.toFixed(2)}</span>
+                    <span style={{ fontWeight: 500, fontSize: "14px" }}>₹{summaryData.totalPurchaseIgst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div style={{ borderTop: "1px dashed #E2E8F0", marginTop: "12px", paddingTop: "8px", display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
+                  <div style={{ borderTop: "1px dashed #E2E8F0", marginTop: "8px", paddingTop: "12px", display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
                     <span>Total ITC:</span>
-                    <span style={{ color: "#10B981" }}>₹{summaryData.totalPurchaseGst.toFixed(2)}</span>
+                    <span style={{ color: "#10B981", fontSize: "15px" }}>₹{summaryData.totalPurchaseGst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
                   </div>
                 </div>
               </div>
 
               {/* Net Tax Liability Card */}
-              <div className="db-card" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", padding: "20px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
-                  <div style={{ padding: "8px", background: "#EFF6FF", color: "#2563EB", borderRadius: "8px" }}>
+              <div className="db-card" style={{ flexDirection: "column", alignItems: "stretch", background: "#F8FAFC", border: "1px solid #E2E8F0", padding: "24px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "20px" }}>
+                  <div style={{ padding: "10px", background: "#EFF6FF", color: "#2563EB", borderRadius: "8px", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <Landmark size={20} />
                   </div>
                   <div>
-                    <h3 style={{ fontSize: "16px", fontWeight: 600, color: "#1E293B" }}>Net GST Liability Payable</h3>
-                    <p style={{ fontSize: "13px", color: "#64748B" }}>Net payable = Max(Output Tax - Input Tax Credit, 0)</p>
+                    <h3 style={{ fontSize: "16px", fontWeight: 600, color: "#1E293B", margin: 0 }}>Net GST Liability Payable</h3>
+                    <p style={{ fontSize: "13px", color: "#64748B", margin: "4px 0 0" }}>Net payable = Max(Output Tax − Input Tax Credit, 0)</p>
                   </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", borderTop: "1px solid #E2E8F0", paddingTop: "16px" }}>
-                  <div>
-                    <div style={{ color: "#64748B", fontSize: "13px" }}>CGST Payable</div>
-                    <div style={{ fontSize: "18px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netCgstLiability.toFixed(2)}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "16px", borderTop: "1px solid #E2E8F0", paddingTop: "20px" }}>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ color: "#64748B", fontSize: "13px", marginBottom: "6px" }}>CGST Payable</div>
+                    <div style={{ fontSize: "20px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netCgstLiability.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
                   </div>
-                  <div>
-                    <div style={{ color: "#64748B", fontSize: "13px" }}>SGST Payable</div>
-                    <div style={{ fontSize: "18px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netSgstLiability.toFixed(2)}</div>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ color: "#64748B", fontSize: "13px", marginBottom: "6px" }}>SGST Payable</div>
+                    <div style={{ fontSize: "20px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netSgstLiability.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
                   </div>
-                  <div>
-                    <div style={{ color: "#64748B", fontSize: "13px" }}>IGST Payable</div>
-                    <div style={{ fontSize: "18px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netIgstLiability.toFixed(2)}</div>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ color: "#64748B", fontSize: "13px", marginBottom: "6px" }}>IGST Payable</div>
+                    <div style={{ fontSize: "20px", fontWeight: 600, color: "#334155" }}>₹{summaryData.netIgstLiability.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
                   </div>
-                  <div style={{ borderLeft: "1px solid #CBD5E1", paddingLeft: "16px" }}>
-                    <div style={{ color: "#1E293B", fontSize: "13px", fontWeight: 600 }}>Total Net Payable</div>
-                    <div style={{ fontSize: "20px", fontWeight: 700, color: "#2563EB" }}>₹{summaryData.netTotalLiability.toFixed(2)}</div>
+                  <div style={{ textAlign: "center", borderLeft: "2px solid #CBD5E1", paddingLeft: "16px" }}>
+                    <div style={{ color: "#1E293B", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Total Net Payable</div>
+                    <div style={{ fontSize: "22px", fontWeight: 700, color: "#2563EB" }}>₹{summaryData.netTotalLiability.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* GSTR-1 Table */}
+          {/* GSTR-1 Tables */}
           {activeTab === "gstr1" && gstr1Data && (
-            <div className="table-container">
-              <table className="customers-table">
-                <thead>
-                  <tr>
-                    <th>Invoice No</th>
-                    <th>Invoice Date</th>
-                    <th>Customer Name</th>
-                    <th>GSTIN</th>
-                    <th>Supply Place</th>
-                    <th>Taxable Value</th>
-                    <th>CGST (9%)</th>
-                    <th>SGST (9%)</th>
-                    <th>IGST (18%)</th>
-                    <th>Total Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {gstr1Data.data.map((r, i) => (
-                    <tr key={i}>
-                      <td style={{ fontWeight: 500 }}>{r.invoiceNumber}</td>
-                      <td>{new Date(r.invoiceDate).toLocaleDateString("en-IN")}</td>
-                      <td>{r.customerName}</td>
-                      <td><span style={{ fontFamily: "monospace" }}>{r.customerGstin || "Unregistered"}</span></td>
-                      <td>{r.placeOfSupply}</td>
-                      <td>₹{r.taxableValue.toFixed(2)}</td>
-                      <td>₹{r.cgst.toFixed(2)}</td>
-                      <td>₹{r.sgst.toFixed(2)}</td>
-                      <td>₹{r.igst.toFixed(2)}</td>
-                      <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
-                    </tr>
-                  ))}
-                  {gstr1Data.data.length === 0 && (
-                    <tr>
-                      <td colSpan={10} style={{ textAlign: "center", color: "#64748B", padding: "24px" }}>No outward supplies recorded.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+              {/* B2B Section */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  B2B Invoices (Outward supplies to registered persons)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>Invoice No</th>
+                        <th>Invoice Date</th>
+                        <th>Customer Name</th>
+                        <th>GSTIN</th>
+                        <th>Place of Supply</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr1Data.b2b || []).map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500 }}>{r.invoiceNumber}</td>
+                          <td>{new Date(r.invoiceDate).toLocaleDateString("en-IN")}</td>
+                          <td>{r.customerName}</td>
+                          <td><span style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{r.customerGstin}</span></td>
+                          <td>{r.placeOfSupply}</td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr1Data.b2b || []).length === 0 && (
+                        <tr>
+                          <td colSpan={10} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No registered outward supplies.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* B2C Section */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  B2C Invoices (Outward supplies to unregistered persons)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>Invoice No</th>
+                        <th>Invoice Date</th>
+                        <th>Customer Name</th>
+                        <th>Place of Supply</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr1Data.b2c || []).map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500 }}>{r.invoiceNumber}</td>
+                          <td>{new Date(r.invoiceDate).toLocaleDateString("en-IN")}</td>
+                          <td>{r.customerName}</td>
+                          <td>{r.placeOfSupply}</td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr1Data.b2c || []).length === 0 && (
+                        <tr>
+                          <td colSpan={9} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No unregistered outward supplies.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* State Summary Section */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  State-wise Tax Summary (Place of Supply)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>State (Place of Supply)</th>
+                        <th>Supply Type</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr1Data.stateSummary || []).map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500 }}>{r.state}</td>
+                          <td>
+                            <span style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: "4px",
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              backgroundColor: r.supplyType === "Intra-state" ? "#E0F2FE" : "#F3E8FF",
+                              color: r.supplyType === "Intra-state" ? "#0369A1" : "#6B21A8"
+                            }}>
+                              {r.supplyType}
+                            </span>
+                          </td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr1Data.stateSummary || []).length === 0 && (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No state summaries.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* HSN Summary Section */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  HSN/SAC Summary Grouping (Outward)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>HSN/SAC Code</th>
+                        <th>Description</th>
+                        <th>UOM</th>
+                        <th>Quantity</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr1Data.hsnSummary || []).map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500, fontFamily: "monospace" }}>{r.hsnSacCode}</td>
+                          <td>{r.description || "N/A"}</td>
+                          <td>{r.uom}</td>
+                          <td>{r.totalQuantity}</td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr1Data.hsnSummary || []).length === 0 && (
+                        <tr>
+                          <td colSpan={9} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No HSN items summary.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* GSTR-2 Table */}
+          {/* GSTR-2 Tables */}
           {activeTab === "gstr2" && gstr2Data && (
-            <div className="table-container">
-              <table className="customers-table">
-                <thead>
-                  <tr>
-                    <th>PO Number</th>
-                    <th>PO Date</th>
-                    <th>Vendor Name</th>
-                    <th>Vendor GSTIN</th>
-                    <th>State</th>
-                    <th>Taxable Value</th>
-                    <th>CGST</th>
-                    <th>SGST</th>
-                    <th>IGST</th>
-                    <th>Total PO Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {gstr2Data.data.map((r, i) => (
-                    <tr key={i}>
-                      <td style={{ fontWeight: 500 }}>{r.poNumber}</td>
-                      <td>{new Date(r.poDate).toLocaleDateString("en-IN")}</td>
-                      <td>{r.vendorName}</td>
-                      <td><span style={{ fontFamily: "monospace" }}>{r.vendorGstin || "Unregistered"}</span></td>
-                      <td>{r.state}</td>
-                      <td>₹{r.taxableValue.toFixed(2)}</td>
-                      <td>₹{r.cgst.toFixed(2)}</td>
-                      <td>₹{r.sgst.toFixed(2)}</td>
-                      <td>₹{r.igst.toFixed(2)}</td>
-                      <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
-                    </tr>
-                  ))}
-                  {gstr2Data.data.length === 0 && (
-                    <tr>
-                      <td colSpan={10} style={{ textAlign: "center", color: "#64748B", padding: "24px" }}>No inward supplies recorded.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+              {/* Detailed PO list */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  Inward Supplies Details (Purchase Orders)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>PO Number</th>
+                        <th>PO Date</th>
+                        <th>Vendor Name</th>
+                        <th>Vendor GSTIN</th>
+                        <th>State</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total PO Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {gstr2Data.data.map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500 }}>{r.poNumber}</td>
+                          <td>{new Date(r.poDate).toLocaleDateString("en-IN")}</td>
+                          <td>{r.vendorName}</td>
+                          <td><span style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{r.vendorGstin || "Unregistered"}</span></td>
+                          <td>{r.state}</td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {gstr2Data.data.length === 0 && (
+                        <tr>
+                          <td colSpan={10} style={{ textAlign: "center", color: "#64748B", padding: "24px" }}>No inward supplies recorded.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Grouped by Vendor, HSN & Tax Type */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  Inward Supplies Grouped by Vendor, HSN & Tax Type
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>Vendor GSTIN</th>
+                        <th>Vendor Name</th>
+                        <th>HSN/SAC Code</th>
+                        <th>Tax Type</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr2Data.groupedData || []).map((r, i) => (
+                        <tr key={i}>
+                          <td><span style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{r.vendorGstin || "Unregistered"}</span></td>
+                          <td style={{ fontWeight: 500 }}>{r.vendorName}</td>
+                          <td style={{ fontFamily: "monospace" }}>{r.hsnSacCode}</td>
+                          <td>
+                            <span style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: "4px",
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              backgroundColor: r.taxType === "CGST+SGST" ? "#E0F2FE" : "#F3E8FF",
+                              color: r.taxType === "CGST+SGST" ? "#0369A1" : "#6B21A8"
+                            }}>
+                              {r.taxType}
+                            </span>
+                          </td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr2Data.groupedData || []).length === 0 && (
+                        <tr>
+                          <td colSpan={9} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No grouped inward supplies summary.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* HSN Summary Section */}
+              <div>
+                <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#1E293B", marginBottom: 12 }}>
+                  HSN Summary Grouping (Inward)
+                </h3>
+                <div className="table-container">
+                  <table className="customers-table">
+                    <thead>
+                      <tr>
+                        <th>HSN/SAC Code</th>
+                        <th>Description</th>
+                        <th>UOM</th>
+                        <th>Quantity</th>
+                        <th>Taxable Value</th>
+                        <th>CGST</th>
+                        <th>SGST</th>
+                        <th>IGST</th>
+                        <th>Total Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(gstr2Data.hsnSummary || []).map((r, i) => (
+                        <tr key={i}>
+                          <td style={{ fontWeight: 500, fontFamily: "monospace" }}>{r.hsnSacCode}</td>
+                          <td>{r.description || "N/A"}</td>
+                          <td>{r.uom}</td>
+                          <td>{r.totalQuantity}</td>
+                          <td>₹{r.taxableValue.toFixed(2)}</td>
+                          <td>₹{r.cgst.toFixed(2)}</td>
+                          <td>₹{r.sgst.toFixed(2)}</td>
+                          <td>₹{r.igst.toFixed(2)}</td>
+                          <td style={{ fontWeight: 600 }}>₹{r.totalAmount.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                      {(gstr2Data.hsnSummary || []).length === 0 && (
+                        <tr>
+                          <td colSpan={9} style={{ textAlign: "center", color: "#64748B", padding: "20px" }}>No HSN inward summary.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           )}
 

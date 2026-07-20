@@ -10,6 +10,7 @@ interface ShareModalProps {
   defaultRecipient: string;
   documentType: string;
   documentId: string;
+  onSuccess?: () => void;
 }
 
 export function ShareModal({
@@ -19,6 +20,7 @@ export function ShareModal({
   defaultRecipient,
   documentType,
   documentId,
+  onSuccess,
 }: ShareModalProps) {
   const [recipient, setRecipient] = useState(defaultRecipient);
   const [submitting, setSubmitting] = useState(false);
@@ -67,6 +69,9 @@ export function ShareModal({
         document_id: documentId,
       });
       setSuccess(`${documentType.replace("_", " ").toUpperCase()} share queued via ${channel === "email" ? "Email" : "WhatsApp"}!`);
+      if (onSuccess) {
+        onSuccess();
+      }
       setTimeout(() => {
         onClose();
       }, 2000);

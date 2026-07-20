@@ -109,17 +109,18 @@ def test_create_invoice_draft_success(session, test_setup):
     assert inv.notes == "Draft invoice notes"
     assert len(inv.items) == 2
     
-    # Intrastate split calculations
-    # Item 1: taxable = (2 * 150) - 10 = 290. Tax = 290 * 0.18 = 52.2. Total = 342.2
-    # Item 2: taxable = (3 * 80) - 0 = 240. Tax = 240 * 0.12 = 28.8. Total = 268.8
-    # Total subtotal = 530.0
-    # Total CGST = 40.5, SGST = 40.5, IGST = 0
-    # Total Amount = 530.0 + 81.0 = 611.0
-    assert inv.subtotal == 530.0
-    assert inv.cgst == 40.5
-    assert inv.sgst == 40.5
+    # Intrastate split calculations (new GST rule: tax on gross, discount at invoice level)
+    # Item 1: gross = 2 * 150 = 300. Tax = 300 * 0.18 = 54.0. discount = 10
+    # Item 2: gross = 3 * 80  = 240. Tax = 240 * 0.12 = 28.8. discount = 0
+    # subtotal = 540.0, discount_total = 10.0
+    # Total tax = 82.8 → CGST = 41.4, SGST = 41.4, IGST = 0
+    # Total Amount = 540.0 + 41.4 + 41.4 - 10.0 = 612.8
+    assert inv.subtotal == 540.0
+    assert inv.discount == 10.0
+    assert inv.cgst == 41.4
+    assert inv.sgst == 41.4
     assert inv.igst == 0.0
-    assert inv.total_amount == 611.0
+    assert inv.total_amount == 612.8
 
 
 def test_interstate_invoice_tax(session, test_setup):

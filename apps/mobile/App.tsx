@@ -31,6 +31,7 @@ import {
 import { useAuthStore } from "./src/modules/auth/store";
 import { LoginScreen } from "./src/modules/auth/screens/LoginScreen";
 import { RegisterScreen } from "./src/modules/auth/screens/RegisterScreen";
+import { ForgotPasswordScreen } from "./src/modules/auth/screens/ForgotPasswordScreen";
 import { CompanySwitcherScreen } from "./src/modules/auth/screens/CompanySwitcherScreen";
 import { CustomersScreen } from "./src/modules/customers/screens/CustomersScreen";
 import { KhataScreen } from "./src/modules/khata/screens/KhataScreen";
@@ -50,7 +51,7 @@ import { ReportsScreen } from "./src/modules/reports/screens/ReportsScreen";
 
 export default function App() {
   const { session, loading, loadStoredSession, clearSession } = useAuthStore();
-  const [authScreen, setAuthScreen] = useState<"login" | "register">("login");
+  const [authScreen, setAuthScreen] = useState<"login" | "register" | "forgot_password">("login");
   
   const permissions = session?.activeCompany?.permissions || [];
   const isAdmin = session?.activeCompany?.role === "admin";
@@ -121,6 +122,8 @@ export default function App() {
           setAuthScreen("register");
         } else if (screenName === "Login") {
           setAuthScreen("login");
+        } else if (screenName === "ForgotPassword") {
+          setAuthScreen("forgot_password");
         }
       },
     };
@@ -130,8 +133,10 @@ export default function App() {
         <StatusBar style="dark" />
         {authScreen === "login" ? (
           <LoginScreen navigation={mockNavigation} />
-        ) : (
+        ) : authScreen === "register" ? (
           <RegisterScreen navigation={mockNavigation} />
+        ) : (
+          <ForgotPasswordScreen navigation={mockNavigation} />
         )}
       </SafeAreaView>
     );

@@ -254,6 +254,10 @@ export function InvoicesScreen({
   };
 
   const addProductToLineItems = (prod: Product) => {
+    if (!prod.hsnSacCode || !prod.hsnSacCode.trim()) {
+      Alert.alert("Error", `Cannot add product '${prod.name}': HSN/SAC code is mandatory on invoice line items.`);
+      return;
+    }
     if (lineItems.some((item) => item.productId === prod.id)) {
       Alert.alert("Notice", "Product already added.");
       return;
@@ -293,9 +297,8 @@ export function InvoicesScreen({
 
   lineItems.forEach((item) => {
     const gross = item.quantity * item.unitPrice;
-    const taxable = gross - item.discount;
-    const tax = taxable * (item.gstRate / 100);
-    subtotal += taxable;
+    const tax = gross * (item.gstRate / 100);
+    subtotal += gross;
     totalTax += tax;
     totalDiscount += item.discount;
   });
@@ -303,7 +306,7 @@ export function InvoicesScreen({
   const cgst = isIntrastate ? totalTax / 2 : 0;
   const sgst = isIntrastate ? totalTax / 2 : 0;
   const igst = !isIntrastate ? totalTax : 0;
-  const grandTotal = subtotal + cgst + sgst + igst;
+  const grandTotal = (subtotal + totalTax) - totalDiscount;
 
   const handleSaveInvoice = async () => {
     if (!selectedCustomerId) {
@@ -312,6 +315,11 @@ export function InvoicesScreen({
     }
     if (lineItems.length === 0) {
       Alert.alert("Error", "Please add at least one line item.");
+      return;
+    }
+    const missingHsn = lineItems.find((item) => !item.hsnSacCode || !item.hsnSacCode.trim());
+    if (missingHsn) {
+      Alert.alert("Error", `HSN/SAC code is mandatory for product '${missingHsn.productName}'.`);
       return;
     }
 

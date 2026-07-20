@@ -9,9 +9,12 @@ interface FormInputProps {
   icon?: ReactNode;
   placeholder?: string;
   error?: string;
-  registration: UseFormRegisterReturn;
+  registration?: UseFormRegisterReturn;
   autoComplete?: string;
   maxLength?: number;
+  value?: string;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  disabled?: boolean;
 }
 
 export function FormInput({
@@ -23,6 +26,9 @@ export function FormInput({
   registration,
   autoComplete,
   maxLength,
+  value,
+  onChange,
+  disabled,
 }: FormInputProps) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === "password";
@@ -42,7 +48,8 @@ export function FormInput({
           maxLength={maxLength}
           aria-label={label}
           aria-invalid={!!error}
-          {...registration}
+          disabled={disabled}
+          {...(registration ? registration : { value, onChange })}
         />
         {isPassword && (
           <button

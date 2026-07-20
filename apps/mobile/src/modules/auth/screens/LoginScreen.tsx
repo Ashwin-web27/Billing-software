@@ -97,6 +97,13 @@ export function LoginScreen({ navigation }: any) {
           </View>
 
           <TouchableOpacity
+            onPress={() => navigation.navigate("ForgotPassword")}
+            style={{ alignSelf: "flex-end", marginBottom: 20, marginTop: 4 }}
+          >
+            <Text style={{ color: "#2563EB", fontSize: 13, fontWeight: "600" }}>Forgot Password?</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.button}
             onPress={handleLogin}
             disabled={loading}

@@ -568,15 +568,25 @@ class InvoiceService:
                     detail={"code": "NOT_FOUND", "message": f"Product with ID '{p_item.product_id}' not found."}
                 )
 
+            # Enforce HSN/SAC code is mandatory on every invoice line item
+            if not product.hsn_sac_code or not product.hsn_sac_code.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={"code": "VALIDATION_ERROR", "message": f"HSN/SAC code is mandatory for product '{product.name}'."}
+                )
+
             qty = float(p_item.quantity)
             price = float(p_item.unit_price)
             disc = float(p_item.discount)
 
-            taxable_val = (qty * price) - disc
-            tax_amt = taxable_val * (float(product.gst_rate) / 100)
-            item_tot = taxable_val + tax_amt
+            # Line total calculation based on rule:
+            # Line total = (qty * unit_price) + tax_amount
+            # where tax is calculated per line item
+            gross_val = qty * price
+            tax_amt = gross_val * (float(product.gst_rate) / 100)
+            item_tot = gross_val + tax_amt
 
-            subtotal += taxable_val
+            subtotal += gross_val
             total_tax += tax_amt
             discount_total += disc
 
@@ -594,7 +604,9 @@ class InvoiceService:
         sgst = round(total_tax / 2, 2) if is_intrastate else 0.00
         igst = round(total_tax, 2) if not is_intrastate else 0.00
 
-        total_amount = subtotal + cgst + sgst + igst
+        # Invoice total = SUM(line totals) - discount
+        # total_amount = (subtotal + total_tax) - discount_total
+        total_amount = subtotal + cgst + sgst + igst - discount_total
 
         return items_data, {
             "subtotal": round(subtotal, 2),

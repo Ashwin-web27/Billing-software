@@ -28,34 +28,7 @@ class GSTR1Row(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
-class GSTR1Response(BaseModel):
-    data: list[GSTR1Row]
-    summary: dict
-
-
-# ── GSTR-2 (Purchase Register) ────────────────────────────────────────
-
-class GSTR2Row(BaseModel):
-    po_number: str = Field(alias="poNumber")
-    po_date: datetime = Field(alias="poDate")
-    vendor_name: str = Field(alias="vendorName")
-    vendor_gstin: str | None = Field(alias="vendorGstin")
-    state: str
-    taxable_value: float = Field(alias="taxableValue")
-    cgst: float
-    sgst: float
-    igst: float
-    total_amount: float = Field(alias="totalAmount")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class GSTR2Response(BaseModel):
-    data: list[GSTR2Row]
-    summary: dict
-
-
-# ── HSN Summary ───────────────────────────────────────────────────────
+# ── HSN Summary (defined early — referenced by GSTR1Response & GSTR2Response) ─
 
 class HSNSummaryRow(BaseModel):
     hsn_sac_code: str = Field(alias="hsnSacCode")
@@ -75,6 +48,69 @@ class HSNSummaryRow(BaseModel):
 class HSNSummaryResponse(BaseModel):
     data: list[HSNSummaryRow]
     summary: dict
+
+
+class StateSummaryRow(BaseModel):
+    state: str
+    supply_type: str = Field(alias="supplyType")
+    taxable_value: float = Field(alias="taxableValue")
+    cgst: float
+    sgst: float
+    igst: float
+    total_amount: float = Field(alias="totalAmount")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class GSTR1Response(BaseModel):
+    data: list[GSTR1Row]
+    b2b: list[GSTR1Row] = Field(default=[])
+    b2c: list[GSTR1Row] = Field(default=[])
+    hsn_summary: list[HSNSummaryRow] = Field(default=[], alias="hsnSummary")
+    state_summary: list[StateSummaryRow] = Field(default=[], alias="stateSummary")
+    summary: dict
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+# ── GSTR-2 (Purchase Register) ────────────────────────────────────────
+
+class GSTR2Row(BaseModel):
+    po_number: str = Field(alias="poNumber")
+    po_date: datetime = Field(alias="poDate")
+    vendor_name: str = Field(alias="vendorName")
+    vendor_gstin: str | None = Field(alias="vendorGstin")
+    state: str
+    taxable_value: float = Field(alias="taxableValue")
+    cgst: float
+    sgst: float
+    igst: float
+    total_amount: float = Field(alias="totalAmount")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class GSTR2GroupedRow(BaseModel):
+    vendor_gstin: str | None = Field(alias="vendorGstin")
+    vendor_name: str = Field(alias="vendorName")
+    hsn_sac_code: str = Field(alias="hsnSacCode")
+    tax_type: str = Field(alias="taxType")
+    taxable_value: float = Field(alias="taxableValue")
+    cgst: float
+    sgst: float
+    igst: float
+    total_amount: float = Field(alias="totalAmount")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class GSTR2Response(BaseModel):
+    data: list[GSTR2Row]
+    grouped_data: list[GSTR2GroupedRow] = Field(default=[], alias="groupedData")
+    hsn_summary: list[HSNSummaryRow] = Field(default=[], alias="hsnSummary")
+    summary: dict
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 # ── GST Summary ───────────────────────────────────────────────────────

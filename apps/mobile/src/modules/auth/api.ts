@@ -47,6 +47,16 @@ export async function resendOtp(userId: string): Promise<void> {
   await client.post("/auth/resend-otp", { userId });
 }
 
+export async function forgotPassword(email: string): Promise<{ message: string; emailMasked: string; expiresInSeconds: number }> {
+  const res = await client.post<{ message: string; emailMasked: string; expiresInSeconds: number }>("/auth/forgot-password", { email });
+  return res.data;
+}
+
+export async function resetPassword(payload: any): Promise<void> {
+  await client.post("/auth/reset-password", payload);
+}
+
+
 export async function switchCompany(companyId: string) {
   const res = await client.post<{ accessToken: string; company: any }>("/auth/switch-company", { company_id: companyId }, headers());
   return res.data;
@@ -1290,6 +1300,178 @@ export async function downloadReportFile(
     responseType: "blob",
   });
   return res.data;
+}
+
+// ==========================
+// GST APIs & Types
+// ==========================
+export interface GSTR1Row {
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  customerGstin: string | null;
+  placeOfSupply: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
+export interface StateSummaryRow {
+  state: string;
+  supplyType: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
+export interface GSTR1Response {
+  data: GSTR1Row[];
+  b2b: GSTR1Row[];
+  b2c: GSTR1Row[];
+  hsnSummary: HSNSummaryRow[];
+  stateSummary: StateSummaryRow[];
+  summary: {
+    total_invoices: number;
+    total_taxable_value: number;
+    total_cgst: number;
+    total_sgst: number;
+    total_igst: number;
+    total_amount: number;
+  };
+}
+
+export interface GSTR2Row {
+  poNumber: string;
+  poDate: string;
+  vendorName: string;
+  vendorGstin: string | null;
+  state: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
+export interface GSTR2GroupedRow {
+  vendorGstin: string | null;
+  vendorName: string;
+  hsnSacCode: string;
+  taxType: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
+export interface GSTR2Response {
+  data: GSTR2Row[];
+  groupedData: GSTR2GroupedRow[];
+  hsnSummary: HSNSummaryRow[];
+  summary: {
+    total_pos: number;
+    total_taxable_value: number;
+    total_cgst: number;
+    total_sgst: number;
+    total_igst: number;
+    total_amount: number;
+  };
+}
+
+export interface HSNSummaryRow {
+  hsnSacCode: string;
+  description: string | null;
+  uom: string;
+  totalQuantity: number;
+  totalValue: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+}
+
+export interface HSNSummaryResponse {
+  data: HSNSummaryRow[];
+  summary: {
+    total_hsn_codes: number;
+    total_quantity: number;
+    total_taxable_value: number;
+    total_cgst: number;
+    total_sgst: number;
+    total_igst: number;
+    total_amount: number;
+  };
+}
+
+export interface GSTSummaryResponse {
+  totalSalesTaxable: number;
+  totalSalesCgst: number;
+  totalSalesSgst: number;
+  totalSalesIgst: number;
+  totalSalesGst: number;
+  totalPurchaseTaxable: number;
+  totalPurchaseCgst: number;
+  totalPurchaseSgst: number;
+  totalPurchaseIgst: number;
+  totalPurchaseGst: number;
+  netCgstLiability: number;
+  netSgstLiability: number;
+  netIgstLiability: number;
+  netTotalLiability: number;
+}
+
+export async function getGstr1Report(filters: { startDate?: string; endDate?: string }): Promise<GSTR1Response> {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  const res = await client.get<GSTR1Response>(`/gst/gstr1?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getGstr2Report(filters: { startDate?: string; endDate?: string }): Promise<GSTR2Response> {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  const res = await client.get<GSTR2Response>(`/gst/gstr2?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getHsnSummary(filters: { startDate?: string; endDate?: string }): Promise<HSNSummaryResponse> {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  const res = await client.get<HSNSummaryResponse>(`/gst/hsn-summary?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function getGstSummary(filters: { startDate?: string; endDate?: string }): Promise<GSTSummaryResponse> {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  const res = await client.get<GSTSummaryResponse>(`/gst/summary?${params.toString()}`, headers());
+  return res.data;
+}
+
+export async function downloadGstFile(
+  reportType: "gstr1" | "gstr2" | "hsn",
+  format: "csv" | "pdf",
+  filters: { startDate?: string; endDate?: string }
+): Promise<Blob> {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  params.append("format", format);
+  const response = await client.get(`/gst/export/${reportType}?${params.toString()}`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return response.data;
 }
 
 

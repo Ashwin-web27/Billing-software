@@ -501,6 +501,7 @@ export function QuotationDetail({
         defaultRecipient={shareRecipient}
         documentType="quotation"
         documentId={quotation.id}
+        onSuccess={onRefresh}
       />
     </div>
   );

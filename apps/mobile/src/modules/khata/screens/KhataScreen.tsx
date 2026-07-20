@@ -21,6 +21,7 @@ import {
   listCreditNotes,
   listOutstandingInvoices,
   listCustomers,
+  getCompanyProfile,
   type Customer,
   type KhataEntry,
   type CreditNote,
@@ -56,7 +57,35 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
   const [dnReason, setDnReason] = useState<"freight" | "packing" | "penalty" | "correction" | "other">("freight");
   const [dnSubtotal, setDnSubtotal] = useState("");
+  const [dnGstRate, setDnGstRate] = useState("18");
   const [dnNotes, setDnNotes] = useState("");
+
+  const [companyState, setCompanyState] = useState("Maharashtra");
+
+  useEffect(() => {
+    const fetchCompany = async () => {
+      try {
+        const profile = await getCompanyProfile();
+        setCompanyState(profile.state || "Maharashtra");
+      } catch {
+        // Fallback
+      }
+    };
+    fetchCompany();
+  }, []);
+
+  const isCustomerIntrastate = selectedCustomer
+    ? selectedCustomer.state.toLowerCase().trim() === companyState.toLowerCase().trim()
+    : true;
+
+  const sub = parseFloat(dnSubtotal) || 0;
+  const rate = parseFloat(dnGstRate) || 0;
+  const totalTax = sub * (rate / 100);
+
+  const computedCgst = isCustomerIntrastate ? totalTax / 2 : 0;
+  const computedSgst = isCustomerIntrastate ? totalTax / 2 : 0;
+  const computedIgst = !isCustomerIntrastate ? totalTax : 0;
+  const computedTotal = sub + computedCgst + computedSgst + computedIgst;
 
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
   const [outstandingInvoices, setOutstandingInvoices] = useState<Invoice[]>([]);
@@ -143,8 +172,7 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
   const handleCreateDebitNote = async () => {
     if (!selectedCustomer) return;
-    const sub = parseFloat(dnSubtotal);
-    if (isNaN(sub) || sub <= 0) {
+    if (sub <= 0) {
       Alert.alert("Error", "Please enter a valid subtotal.");
       return;
     }
@@ -154,15 +182,16 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         customerId: selectedCustomer.id,
         reason: dnReason,
         subtotal: sub,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        totalAmount: sub,
+        cgst: computedCgst,
+        sgst: computedSgst,
+        igst: computedIgst,
+        totalAmount: computedTotal,
         debitNoteDate: new Date().toISOString(),
         notes: dnNotes.trim() || undefined
       });
       Alert.alert("Success", "Debit Note issued.");
       setDnSubtotal("");
+      setDnGstRate("18");
       setDnNotes("");
       setActiveForm("none");
       loadLedger(selectedCustomer.id);
@@ -280,6 +309,22 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
           {activeForm === "debit_note" && (
             <View style={styles.formCard}>
               <Text style={styles.formTitle}>Issue Manual Debit Note</Text>
+              
+              <Text style={styles.dropdownLabel}>Debit Reason</Text>
+              <ScrollView horizontal style={{ marginVertical: 6 }} showsHorizontalScrollIndicator={false}>
+                {(["freight", "packing", "penalty", "correction", "other"] as const).map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[styles.selectorItem, dnReason === r && styles.selectorItemActive]}
+                    onPress={() => setDnReason(r)}
+                  >
+                    <Text style={[styles.selectorItemText, dnReason === r && styles.selectorItemTextActive]}>
+                      {r.replace("_", " ").toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
               <TextInput
                 style={styles.input}
                 placeholder="Subtotal Amount (₹)"
@@ -287,12 +332,41 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 value={dnSubtotal}
                 onChangeText={setDnSubtotal}
               />
+
+              <Text style={styles.dropdownLabel}>GST Rate</Text>
+              <ScrollView horizontal style={{ marginVertical: 6 }} showsHorizontalScrollIndicator={false}>
+                {["0", "5", "12", "18", "28"].map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[styles.selectorItem, dnGstRate === r && styles.selectorItemActive]}
+                    onPress={() => setDnGstRate(r)}
+                  >
+                    <Text style={[styles.selectorItemText, dnGstRate === r && styles.selectorItemTextActive]}>
+                      {r}%
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={{ backgroundColor: "#F1F5F9", padding: 10, borderRadius: 6, marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, color: "#475569" }}>
+                  Place of Supply: <Text style={{ fontWeight: "700" }}>{selectedCustomer?.state || "N/A"}</Text> ({isCustomerIntrastate ? "Intra-state" : "Inter-state"})
+                </Text>
+                <Text style={{ fontSize: 12, color: "#475569", marginTop: 4 }}>
+                  CGST: ₹{computedCgst.toFixed(2)} | SGST: ₹{computedSgst.toFixed(2)} | IGST: ₹{computedIgst.toFixed(2)}
+                </Text>
+                <Text style={{ fontSize: 14, color: "#1E3A8A", fontWeight: "700", marginTop: 6 }}>
+                  Grand Total: ₹{computedTotal.toFixed(2)}
+                </Text>
+              </View>
+
               <TextInput
                 style={styles.input}
-                placeholder="Description"
+                placeholder="Description / notes..."
                 value={dnNotes}
                 onChangeText={setDnNotes}
               />
+
               <TouchableOpacity style={[styles.submitBtn, { backgroundColor: "#2563EB" }]} onPress={handleCreateDebitNote}>
                 <Text style={styles.submitBtnText}>Submit Debit</Text>
               </TouchableOpacity>

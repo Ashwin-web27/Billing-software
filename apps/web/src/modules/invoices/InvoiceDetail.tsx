@@ -466,6 +466,7 @@ export function InvoiceDetail({ invoiceId, onBack, onFinalized }: InvoiceDetailP
         defaultRecipient={shareRecipient}
         documentType="invoice"
         documentId={invoice.id}
+        onSuccess={loadInvoice}
       />
 
       <PaymentModal

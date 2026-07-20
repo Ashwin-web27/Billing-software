@@ -37,6 +37,10 @@ class UserAlreadyExistsError(Exception):
     """A user with the supplied email already exists."""
 
 
+class UserNotFoundError(Exception):
+    """The requested user was not found."""
+
+
 class CompanyAlreadyExistsError(Exception):
     """A company with the supplied GSTIN already exists."""
 
@@ -528,3 +532,41 @@ class AuthService:
             raise TokenExpiredError() from exc
         except (JWTError, KeyError, ValueError, TypeError) as exc:
             raise AuthenticationError() from exc
+
+    def forgot_password(self, email: str) -> tuple[str, int]:
+        user = self.repository.get_user_by_email(email.lower())
+        if not user or not user.is_active:
+            raise UserNotFoundError()
+
+        otp = self._generate_otp()
+        verification = EmailVerification(
+            user_id=user.id,
+            otp_hash=self._hash_otp(otp),
+            purpose=VerificationPurpose.PASSWORD_RESET,
+            expires_at=datetime.now(UTC) + OTP_EXPIRY,
+        )
+        self.repository.create_email_verification(verification)
+        self.db.commit()
+
+        self._deliver_otp(user.email, otp, context="Password Reset")
+        return self._mask_email(user.email), int(OTP_EXPIRY.total_seconds())
+
+    def reset_password(self, email: str, otp: str, new_password: str) -> None:
+        user = self.repository.get_user_by_email(email.lower())
+        if not user or not user.is_active:
+            raise UserNotFoundError()
+
+        verification = self.repository.get_email_verification(user.id, VerificationPurpose.PASSWORD_RESET)
+        if not verification:
+            raise VerificationNotFoundError()
+
+        if verification.expires_at <= datetime.now(UTC):
+            raise OtpExpiredError()
+
+        if not secrets.compare_digest(verification.otp_hash, self._hash_otp(otp)):
+            raise InvalidOtpError()
+
+        user.password_hash = self.hash_password(new_password)
+        self.repository.mark_email_verification_verified(verification)
+        self.db.commit()
+

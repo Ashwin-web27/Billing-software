@@ -51,10 +51,22 @@ export function KhataPage() {
   // Manual Debit Note Form States
   const [dnReason, setDnReason] = useState<"freight" | "packing" | "penalty" | "correction" | "other">("freight");
   const [dnSubtotal, setDnSubtotal] = useState("");
-  const [dnCgst, setDnCgst] = useState("0");
-  const [dnSgst, setDnSgst] = useState("0");
-  const [dnIgst, setDnIgst] = useState("0");
+  const [dnGstRate, setDnGstRate] = useState("18");
   const [dnNotes, setDnNotes] = useState("");
+
+  const companyState = session?.activeCompany?.state || "Maharashtra";
+  const isCustomerIntrastate = selectedCustomer
+    ? selectedCustomer.state.toLowerCase().trim() === companyState.toLowerCase().trim()
+    : true;
+
+  const sub = parseFloat(dnSubtotal) || 0;
+  const rate = parseFloat(dnGstRate) || 0;
+  const totalTax = sub * (rate / 100);
+
+  const computedCgst = isCustomerIntrastate ? totalTax / 2 : 0;
+  const computedSgst = isCustomerIntrastate ? totalTax / 2 : 0;
+  const computedIgst = !isCustomerIntrastate ? totalTax : 0;
+  const computedTotal = sub + computedCgst + computedSgst + computedIgst;
 
   // Apply Credit Form States
   const [selectedCreditNoteId, setSelectedCreditNoteId] = useState("");
@@ -185,13 +197,8 @@ export function KhataPage() {
   const handleCreateDebitNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer) return;
-    const sub = parseFloat(dnSubtotal);
-    const cg = parseFloat(dnCgst) || 0;
-    const sg = parseFloat(dnSgst) || 0;
-    const ig = parseFloat(dnIgst) || 0;
-    const total = sub + cg + sg + ig;
 
-    if (isNaN(sub) || sub <= 0) {
+    if (sub <= 0) {
       setError("Please enter a valid subtotal.");
       return;
     }
@@ -202,17 +209,15 @@ export function KhataPage() {
         debitNoteDate: new Date().toISOString(),
         reason: dnReason,
         subtotal: sub,
-        cgst: cg,
-        sgst: sg,
-        igst: ig,
-        totalAmount: total,
+        cgst: computedCgst,
+        sgst: computedSgst,
+        igst: computedIgst,
+        totalAmount: computedTotal,
         notes: dnNotes.trim() || undefined
       });
       setSuccess("Debit Note created successfully!");
       setDnSubtotal("");
-      setDnCgst("0");
-      setDnSgst("0");
-      setDnIgst("0");
+      setDnGstRate("18");
       setDnNotes("");
       setActiveForm("none");
       loadLedger(selectedCustomer.id);
@@ -453,33 +458,44 @@ export function KhataPage() {
                   />
                 </div>
                 <div className="form-group">
+                  <label style={{ fontSize: "0.85rem", fontWeight: "600" }}>GST Rate (%)</label>
+                  <select
+                    value={dnGstRate}
+                    onChange={(e) => setDnGstRate(e.target.value)}
+                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", backgroundColor: "white", marginTop: 6 }}
+                  >
+                    <option value="0">0% (Exempt)</option>
+                    <option value="5">5%</option>
+                    <option value="12">12%</option>
+                    <option value="18">18%</option>
+                    <option value="28">28%</option>
+                  </select>
+                </div>
+                <div className="form-group">
                   <label style={{ fontSize: "0.85rem", fontWeight: "600" }}>CGST (₹)</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    value={dnCgst}
-                    onChange={(e) => setDnCgst(e.target.value)}
-                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", marginTop: 6 }}
+                    type="text"
+                    disabled
+                    value={computedCgst.toFixed(2)}
+                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", backgroundColor: "#F1F5F9", marginTop: 6 }}
                   />
                 </div>
                 <div className="form-group">
                   <label style={{ fontSize: "0.85rem", fontWeight: "600" }}>SGST (₹)</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    value={dnSgst}
-                    onChange={(e) => setDnSgst(e.target.value)}
-                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", marginTop: 6 }}
+                    type="text"
+                    disabled
+                    value={computedSgst.toFixed(2)}
+                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", backgroundColor: "#F1F5F9", marginTop: 6 }}
                   />
                 </div>
                 <div className="form-group">
                   <label style={{ fontSize: "0.85rem", fontWeight: "600" }}>IGST (₹)</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    value={dnIgst}
-                    onChange={(e) => setDnIgst(e.target.value)}
-                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", marginTop: 6 }}
+                    type="text"
+                    disabled
+                    value={computedIgst.toFixed(2)}
+                    style={{ width: "100%", padding: "8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.85rem", backgroundColor: "#F1F5F9", marginTop: 6 }}
                   />
                 </div>
               </div>
@@ -493,13 +509,18 @@ export function KhataPage() {
                   style={{ width: "100%", padding: "8px 12px", borderRadius: 6, border: "1px solid var(--border)", fontSize: "0.9rem", marginTop: 6 }}
                 />
               </div>
-              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                <AuthButton type="button" variant="secondary" onClick={() => setActiveForm("none")} style={{ width: "auto", height: 34, padding: "0 16px" }}>
-                  Cancel
-                </AuthButton>
-                <AuthButton type="submit" style={{ width: "auto", height: 34, padding: "0 16px", backgroundColor: "#2563EB" }}>
-                  Issue Debit Note
-                </AuthButton>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid #CBD5E1", paddingTop: 12, marginTop: 4 }}>
+                <div style={{ fontSize: "0.85rem", color: "#1D4ED8" }}>
+                  Place of Supply: <span style={{ fontWeight: 700 }}>{selectedCustomer.state}</span> ({isCustomerIntrastate ? "Intra-state" : "Inter-state"}) | Grand Total: <span style={{ fontWeight: 700 }}>₹{computedTotal.toFixed(2)}</span>
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <AuthButton type="button" variant="secondary" onClick={() => setActiveForm("none")} style={{ width: "auto", height: 34, padding: "0 16px" }}>
+                    Cancel
+                  </AuthButton>
+                  <AuthButton type="submit" style={{ width: "auto", height: 34, padding: "0 16px", backgroundColor: "#2563EB" }}>
+                    Issue Debit Note
+                  </AuthButton>
+                </div>
               </div>
             </form>
           )}

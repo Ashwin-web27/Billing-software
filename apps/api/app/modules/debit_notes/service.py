@@ -23,6 +23,35 @@ class DebitNoteService:
         self.khata_repository = KhataRepository(db)
 
     def create_debit_note(self, company_id: UUID, payload: DebitNoteInput) -> DebitNoteResponse:
+        company = self.db.query(Company).filter(Company.id == company_id).first()
+        customer = self.db.query(Customer).filter(
+            Customer.id == payload.customerId,
+            Customer.company_id == company_id,
+            Customer.deleted_at.is_(None)
+        ).first()
+
+        if not customer:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "NOT_FOUND", "message": "Customer not found."}
+            )
+
+        company_state = company.state if company else "Maharashtra"
+        customer_state = customer.state if customer else "Maharashtra"
+
+        is_intrastate = customer_state.strip().lower() == company_state.strip().lower()
+        total_tax = float(payload.cgst + payload.sgst + payload.igst)
+
+        if is_intrastate:
+            cgst = round(total_tax / 2.0, 2)
+            sgst = round(total_tax / 2.0, 2)
+            igst = 0.00
+        else:
+            cgst = 0.00
+            sgst = 0.00
+            igst = round(total_tax, 2)
+
+        total_amount = round(float(payload.subtotal) + cgst + sgst + igst, 2)
         dn_number = self.repository.get_next_number(company_id)
         
         debit_note = self.repository.create(
@@ -33,10 +62,10 @@ class DebitNoteService:
             debit_note_date=payload.debitNoteDate,
             reason=payload.reason,
             subtotal=payload.subtotal,
-            cgst=payload.cgst,
-            sgst=payload.sgst,
-            igst=payload.igst,
-            total_amount=payload.totalAmount,
+            cgst=cgst,
+            sgst=sgst,
+            igst=igst,
+            total_amount=total_amount,
             notes=payload.notes
         )
 
@@ -45,7 +74,7 @@ class DebitNoteService:
             company_id=company_id,
             customer_id=payload.customerId,
             entry_type="debit_note",
-            amount=payload.totalAmount,  # Debit (Positive - increases customer's debt)
+            amount=total_amount,  # Debit (Positive - increases customer's debt)
             entry_date=payload.debitNoteDate,
             reference_type="debit_note",
             reference_id=debit_note.id,

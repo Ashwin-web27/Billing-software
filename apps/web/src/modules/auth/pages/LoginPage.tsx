@@ -84,9 +84,9 @@ export function LoginPage() {
               <input type="checkbox" />
               Remember me
             </label>
-            <a href="#" className="forgot-link" onClick={(e) => e.preventDefault()}>
+            <Link to="/forgot-password" className="forgot-link">
               Forgot password?
-            </a>
+            </Link>
           </div>
 
           <AuthButton type="submit" loading={isSubmitting} loadingText="Signing in…">
