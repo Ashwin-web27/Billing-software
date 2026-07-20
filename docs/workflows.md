@@ -654,6 +654,28 @@ Reason visible in stock ledger history
 
 **Business rule:** Only admin role can create manual adjustments. Staff can view stock but cannot adjust.
 
+#### Production / Manufacturing Batch Flow
+
+Production uses two product classifications:
+- `raw_material`
+- `finished_good`
+
+```
+POST /production-batches { finishedProductId, quantityProduced, notes, inputs: [{ productId, quantityConsumed }] }
+        ↓
+Validate finished product is finished_good
+Validate each input is raw_material
+Validate available stock for each raw material
+        ↓
+Create production batch record
+Create production_inputs records
+Write stock_ledger entries:
+  - production_consumption: -quantity for each raw material
+  - production_output: +quantityProduced for finished good
+        ↓
+Finished goods and raw material consumption are reflected in inventory
+```
+
 ### 11.5 Stock check before invoice finalization
 Before any invoice is finalized, for every line item:
 ```

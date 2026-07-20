@@ -90,6 +90,7 @@ billing-software/
 │   │   │   │   ├── khata/              # Customer credit/debit ledger
 │   │   │   │   ├── purchase_orders/
 │   │   │   │   ├── inventory/
+│   │   │   │   ├── production/         # Production batch and raw material consumption
 │   │   │   │   ├── products/
 │   │   │   │   ├── customers/
 │   │   │   │   ├── vendors/

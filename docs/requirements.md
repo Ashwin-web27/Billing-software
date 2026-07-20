@@ -60,7 +60,7 @@ This document outlines the scope for Phase 1 of the billing and inventory manage
 |---|---|
 | Customers | Name, contact, billing/shipping address, GSTIN (optional for B2C), state (for CGST/SGST vs IGST logic), credit terms, credit limit (see §3.13). |
 | Vendors/Suppliers | Name, contact, address, GSTIN, state, bank details. |
-| Products/Services | Name, SKU, HSN/SAC code, GST rate, cost price, selling price, unit of measure, opening stock, reorder level. |
+| Products/Services | Name, SKU, HSN/SAC code, GST rate, cost price, selling price, unit of measure, opening stock, reorder level, and `product_type` to classify items as raw material, finished good, trading good, or service. |
 | Company Profile | Business name, GSTIN, registered address, logo, bank details for invoice footer. Each company has its own profile. One user can access multiple company profiles through the same login (see §3.14); company data is never shared between them. |
 | Tax Configuration | Admin-editable GST rate table — 5% / 18% / 40% / exempt (current GST 2.0 structure, effective September 2025), plus 3% / 0.25% niche rates for precious metals & gemstones. Editable without code changes; rate slabs change periodically at GST Council level and must never be hardcoded (see architecture.md §7). |
 
@@ -108,6 +108,7 @@ This document outlines the scope for Phase 1 of the billing and inventory manage
 | Current Stock View | Real-time stock levels per product, single location for Phase 1. |
 | Low Stock Alerts | Notification when stock falls below reorder level. |
 | Stock Adjustments | Manual entries for damage, returns, or corrections. |
+| Production | Capture manufacturing batches that consume raw materials and create finished goods, with inventory ledger entries for production consumption and output. |
 
 ---
 
