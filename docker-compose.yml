@@ -9,8 +9,8 @@ services:
       POSTGRES_USER: billing_user
       POSTGRES_PASSWORD: billing_password
 
-    ports:
-      - "5432:5432"
+    expose:
+      - "5432"
 
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -30,8 +30,8 @@ services:
     container_name: billing-redis
     restart: unless-stopped
 
-    ports:
-      - "6379:6379"
+    expose:
+      - "6379"
 
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
 
@@ -51,9 +51,9 @@ services:
     image: axllent/mailpit:v1.15
     container_name: billing-mailpit
     restart: unless-stopped
-    ports:
-      - "1025:1025"
-      - "8025:8025"
+    expose:
+      - "1025"
+      - "8025"
     networks:
       - billing-network
 
@@ -63,6 +63,7 @@ services:
       dockerfile: apps/api/Dockerfile
 
     container_name: billing-api
+    restart: unless-stopped
 
     depends_on:
       postgres:
@@ -70,17 +71,14 @@ services:
       redis:
         condition: service_healthy
 
-    ports:
-      - "8000:8000"
-
-    volumes:
-      - ./apps/api:/app
+    expose:
+      - "8000"
 
     env_file:
       - .env
 
     environment:
-      - CORS_ORIGINS=https://billing.lmsoftwaresolutions.com,https://www.billing.lmsoftwaresolutions.com
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://billing.lmsoftwaresolutions.com,https://www.billing.lmsoftwaresolutions.com}
 
     networks:
       - billing-network
@@ -91,22 +89,23 @@ services:
       dockerfile: apps/web/Dockerfile
 
     container_name: billing-web
+    restart: unless-stopped
 
     depends_on:
       - api
 
-    ports:
-      - "5173:5173"
+    expose:
+      - "5173"
 
-    volumes:
-      - ./apps/web:/app
-      - /app/node_modules
+    env_file:
+      - .env
 
     environment:
-      - CHOKIDAR_USEPOLLING=true
-      - VITE_API_URL=https://billingapi.lmsoftwaresolutions.com
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_API_URL: ${VITE_API_URL:-https://billingapi.lmsoftwaresolutions.com}
+      VITE_ALLOWED_HOSTS: ${VITE_ALLOWED_HOSTS:-billing.lmsoftwaresolutions.com,www.billing.lmsoftwaresolutions.com}
 
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm run build && npm run preview -- --host 0.0.0.0 --port 5173"
 
     networks:
       - billing-network
@@ -114,6 +113,7 @@ services:
 networks:
   billing-network:
     driver: bridge
+    name: billing-network
 
 volumes:
   postgres-data:
