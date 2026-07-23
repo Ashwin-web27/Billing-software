@@ -1,5 +1,5 @@
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Search, Edit2, Trash2, X, AlertCircle, Barcode, Printer, Check, Eye } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, AlertCircle, Barcode, Download, Eye } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -10,7 +10,7 @@ import {
   updateProduct,
   deleteProduct,
   getBarcodeUrl,
-  printBarcode,
+  generateBarcodePdf,
   listTaxRates,
   type Product,
   type TaxRate,
@@ -55,10 +55,11 @@ export function ProductsPage() {
     setViewingProduct(p);
     setViewModalOpen(true);
   };
-  
+
   // Barcode View States
   const [barcodeViewProduct, setBarcodeViewProduct] = useState<Product | null>(null);
-  const [printSuccess, setPrintSuccess] = useState(false);
+  const [barcodeQty, setBarcodeQty] = useState<number | "">(10);
+  const [downloadingBarcode, setDownloadingBarcode] = useState(false);
 
   const {
     register,
@@ -88,7 +89,7 @@ export function ProductsPage() {
   }, [page, search]);
 
   useEffect(() => {
-    listTaxRates().then(setTaxRates).catch(() => {});
+    listTaxRates().then(setTaxRates).catch(() => { });
   }, []);
 
   const openAddModal = () => {
@@ -166,20 +167,33 @@ export function ProductsPage() {
     }
   };
 
-  const handlePrintBarcode = async (id: string) => {
+  const handleDownloadBarcodePdf = async (id: string) => {
+    setDownloadingBarcode(true);
     try {
-      await printBarcode(id);
-      setPrintSuccess(true);
-      setTimeout(() => setPrintSuccess(false), 2000);
-    } catch (err: any) {
-      alert("Failed to queue barcode print job");
+      const qtyValue = typeof barcodeQty === "number" ? Math.max(1, barcodeQty) : 1;
+      const blob = await generateBarcodePdf({
+        items: [{ productId: id, quantity: qtyValue }],
+        columns: 3
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `barcode_${barcodeViewProduct?.sku || id}_${new Date().getTime()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      a.remove();
+    } catch (err) {
+      alert("Failed to generate and download barcode PDF.");
+    } finally {
+      setDownloadingBarcode(false);
     }
   };
 
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Products & Services</h1>
+        <h1 className="page-title">Products / Items</h1>
         <AuthButton type="button" onClick={openAddModal} style={{ width: "auto" }}>
           <Plus size={16} /> Add Product
         </AuthButton>
@@ -385,7 +399,7 @@ export function ProductsPage() {
                 <div className="form-group">
                   <label>Product Type</label>
                   <div className="input-wrapper">
-                    <select {...register("productType")}> 
+                    <select {...register("productType")}>
                       <option value="trading_good">Trading Good</option>
                       <option value="raw_material">Raw Material</option>
                       <option value="finished_good">Finished Good</option>
@@ -512,22 +526,42 @@ export function ProductsPage() {
               />
               <p style={{ fontWeight: 600, color: "var(--text)", margin: 0 }}>{barcodeViewProduct.barcode}</p>
               <p style={{ fontSize: "0.85rem", color: "var(--muted)", margin: 0 }}>{barcodeViewProduct.name}</p>
-              
+
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", width: "100%", maxWidth: "200px", marginTop: 8 }}>
+                <label style={{ fontSize: "0.85rem", color: "var(--muted)", fontWeight: "500" }}>Number of Labels</label>
+                <div className="input-wrapper" style={{ width: "100%" }}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={barcodeQty}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "") {
+                        setBarcodeQty("");
+                      } else {
+                        const parsed = parseInt(val, 10);
+                        setBarcodeQty(isNaN(parsed) ? 1 : parsed);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (barcodeQty === "" || barcodeQty < 1) {
+                        setBarcodeQty(1);
+                      }
+                    }}
+                    style={{ textAlign: "center", width: "100%" }}
+                  />
+                </div>
+              </div>
+
               <div style={{ marginTop: 12 }}>
                 <AuthButton
                   type="button"
-                  onClick={() => handlePrintBarcode(barcodeViewProduct.id)}
-                  style={{ width: "auto" }}
+                  onClick={() => handleDownloadBarcodePdf(barcodeViewProduct.id)}
+                  loading={downloadingBarcode}
+                  style={{ width: "auto", display: "flex", gap: "8px", alignItems: "center" }}
                 >
-                  {printSuccess ? (
-                    <>
-                      <Check size={16} /> Queued Successfully
-                    </>
-                  ) : (
-                    <>
-                      <Printer size={16} /> Queue Print Job
-                    </>
-                  )}
+                  <Download size={16} /> Download PDF
                 </AuthButton>
               </div>
             </div>

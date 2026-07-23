@@ -32,7 +32,6 @@ import { InvoicesPage } from "../../invoices/InvoicesPage";
 import { KhataPage } from "../../khata/KhataPage";
 import { ReportsPage } from "../../reports/ReportsPage";
 import { GSTReportsPage } from "../../gst/GSTReportsPage";
-import { BarcodePage } from "../../barcode/BarcodePage";
 import { EwayBillPage } from "../../eway_bill/EwayBillPage";
 
 function getRoleBadgeClass(role: string) {
@@ -337,7 +336,6 @@ export function DashboardPage() {
       {activeTab === "inventory" && <InventoryPage />}
       {activeTab === "reports" && <ReportsPage />}
       {activeTab === "gst" && <GSTReportsPage />}
-      {activeTab === "barcode" && <BarcodePage />}
       {activeTab === "eway_bill" && <EwayBillPage />}
       {activeTab === "settings" && <CompanyPage />}
       {activeTab === "taxes" && <TaxRatesPage />}

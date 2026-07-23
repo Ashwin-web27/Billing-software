@@ -113,7 +113,7 @@ export function ProductionPage() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Production</h1>
+        <h1 className="page-title">Production / Manufacturing</h1>
         <AuthButton type="button" onClick={() => setModalOpen(true)} style={{ width: "auto" }}>
           <Plus size={16} /> Record Production
         </AuthButton>
@@ -185,7 +185,7 @@ export function ProductionPage() {
                 <div className="form-group">
                   <label>Finished Product</label>
                   <div className="input-wrapper">
-                    <select {...register("finishedProductId")}> 
+                    <select {...register("finishedProductId")}>
                       <option value="">Select finished good</option>
                       {finishedGoods.map((product) => (
                         <option key={product.id} value={product.id}>{product.name}</option>

@@ -226,7 +226,7 @@ export function InventoryPage() {
       const summary = await getStockSummary(productId);
       setSelectedProductSummary(summary);
       setSelectedProductPage(1);
-      
+
       const ledgerRes = await getProductLedger(productId, 1, 5);
       setSelectedProductLedger(ledgerRes.data);
       setSelectedProductTotal(ledgerRes.meta.total);
@@ -301,7 +301,7 @@ export function InventoryPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Inventory Ledger</h1>
+          <h1 className="page-title">Inventory / Stock</h1>
           <p style={{ color: "var(--muted)", margin: "4px 0 0" }}>
             Derived programmatically from immutable, audit-ready ledger logs.
           </p>
@@ -376,7 +376,7 @@ export function InventoryPage() {
                 onChange={(e) => startTransition(() => setStockSearch(e.target.value))}
               />
             </div>
-            
+
             <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer", fontWeight: 600, fontSize: "0.9rem", color: "var(--text)" }}>
                 <input
@@ -775,7 +775,7 @@ export function InventoryPage() {
               </div>
 
               <h4 style={{ margin: "0 0 10px", fontSize: "0.95rem", fontWeight: 700, color: "var(--text)" }}>Movement Ledger History</h4>
-              
+
               <div className="table-container" style={{ margin: 0 }}>
                 <table className="data-table" style={{ fontSize: "0.85rem" }}>
                   <thead>
@@ -812,7 +812,7 @@ export function InventoryPage() {
                   </tbody>
                 </table>
               </div>
-              
+
               {selectedProductLedger.length < selectedProductTotal && (
                 <div style={{ textAlign: "center", marginTop: "12px" }}>
                   <button
