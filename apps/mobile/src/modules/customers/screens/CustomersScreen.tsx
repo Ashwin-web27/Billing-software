@@ -15,8 +15,10 @@ import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu, Eye } from "lucide-r
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer, type Customer } from "../../auth/api";
 import { ShareModal } from "../../auth/components/ShareModal";
 import { CustomerLedgerModal } from "../../auth/components/CustomerLedgerModal";
+import { useAuthStore } from "../../auth/store";
 
 export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
+  const session = useAuthStore((state) => state.session);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -95,7 +97,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   useEffect(() => {
     fetchCustomers(1, search);
     setPage(1);
-  }, [search]);
+  }, [search, session?.activeCompany?.company_id, session?.user?.id]);
 
   const handleOpenAdd = () => {
     setEditingCustomer(null);
@@ -237,6 +239,11 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       <FlatList
         data={customers}
         keyExtractor={(item) => item.id}
+        refreshing={loading && page === 1}
+        onRefresh={() => {
+          setPage(1);
+          fetchCustomers(1, search);
+        }}
         renderItem={({ item }) => (
           <View style={styles.card}>
             {/* Avatar Initials Container */}
@@ -304,6 +311,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         )}
         onEndReached={loadMore}
         onEndReachedThreshold={0.2}
+        contentContainerStyle={{ paddingBottom: 40 }}
         ListFooterComponent={loading ? <ActivityIndicator style={{ padding: 16 }} color="#2563EB" /> : null}
         ListEmptyComponent={
           !loading ? (
@@ -743,8 +751,8 @@ const styles = StyleSheet.create({
   },
   cardRight: {
     alignItems: "flex-end",
-    height: "100%",
     justifyContent: "space-between",
+    alignSelf: "stretch",
     minWidth: 90,
   },
   cardOutstandingTitle: {

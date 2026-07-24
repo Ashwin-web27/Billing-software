@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   StyleSheet,
   Text,
@@ -31,7 +31,15 @@ import {
   Copy,
   Check,
   RefreshCw,
+  ChevronDown,
+  Scan,
+  Camera,
+  ArrowLeft,
+  Minus,
+  SlidersHorizontal,
+  ChevronUp,
 } from "lucide-react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import {
   listInvoices,
   getInvoice,
@@ -40,7 +48,9 @@ import {
   deleteInvoice,
   finalizeInvoice,
   listCustomers,
+  createCustomer,
   listProducts,
+  searchProducts,
   getCompanyProfile,
   getApiFailure,
   type Invoice,
@@ -68,10 +78,14 @@ export function InvoicesScreen({
   onOpenMenu,
   initialInvoiceId,
   onClearInitialInvoiceId,
+  initialCreateOpen,
+  onClearInitialCreateOpen,
 }: {
   onOpenMenu?: () => void;
   initialInvoiceId?: string;
   onClearInitialInvoiceId?: () => void;
+  initialCreateOpen?: boolean;
+  onClearInitialCreateOpen?: () => void;
 }) {
   const [view, setView] = useState<"list" | "create" | "edit" | "detail">("list");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -95,21 +109,12 @@ export function InvoicesScreen({
   const [returnModalOpen, setReturnModalOpen] = useState(false);
   const [outstanding, setOutstanding] = useState(0);
 
-  const handleOpenShare = (channel: "email" | "whatsapp") => {
-    if (!selectedInvoice) return;
-    setShareChannel(channel);
-    
-    const matchedCustomer = customers.find((c) => c.id === selectedInvoice.customerId);
-    const contactInfo = matchedCustomer?.contact || "";
-    const isEmail = contactInfo.includes("@");
-    
-    if (channel === "email") {
-      setShareRecipient(isEmail ? contactInfo : "");
-    } else {
-      setShareRecipient(!isEmail ? contactInfo : "");
-    }
-    setShareModalOpen(true);
-  };
+  // Scanner State (Identical scanner implementation as in Products module)
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [scannedCode, setScannedCode] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const scanLockRef = useRef(false);
 
   // Form States
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -121,6 +126,7 @@ export function InvoicesScreen({
   const [placeOfSupply, setPlaceOfSupply] = useState("");
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<LineItemInput[]>([]);
+  const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
 
   // Product Lookup States
   const [productSearch, setProductSearch] = useState("");
@@ -130,6 +136,50 @@ export function InvoicesScreen({
 
   const [error, setError] = useState<string>();
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Customer Dropdown Modal States
+  const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState("");
+
+  const handleOpenShare = (channel: "email" | "whatsapp") => {
+    if (!selectedInvoice) return;
+    setShareChannel(channel);
+
+    const matchedCustomer = customers.find((c) => c.id === selectedInvoice.customerId);
+    const contactInfo = matchedCustomer?.contact || "";
+    const isEmail = contactInfo.includes("@");
+
+    if (channel === "email") {
+      setShareRecipient(isEmail ? contactInfo : "");
+    } else {
+      setShareRecipient(!isEmail ? contactInfo : "");
+    }
+    setShareModalOpen(true);
+  };
+
+  const fetchOutstandingBalance = async (inv: Invoice) => {
+    if (inv.status === "draft") {
+      setOutstanding(inv.totalAmount);
+      return;
+    }
+    if (inv.outstandingAmount !== undefined && inv.outstandingAmount !== null) {
+      setOutstanding(inv.outstandingAmount);
+      return;
+    }
+    try {
+      const payList = await listInvoicePayments(inv.id);
+      const totalPaid = payList.reduce((sum, p) => sum + p.amount, 0);
+      setOutstanding(Math.max(0, inv.totalAmount - totalPaid));
+    } catch {
+      setOutstanding(inv.totalAmount);
+    }
+  };
+
+  useEffect(() => {
+    if (view === "detail" && selectedInvoice) {
+      fetchOutstandingBalance(selectedInvoice);
+    }
+  }, [view, selectedInvoice?.id, selectedInvoice?.status]);
 
   // Fetch List
   const fetchInvoicesList = async (p = 1, q = search, s = statusFilter, append = false) => {
@@ -157,6 +207,13 @@ export function InvoicesScreen({
     }
   }, [view, search, statusFilter]);
 
+  useEffect(() => {
+    if (initialCreateOpen) {
+      openCreateForm();
+      if (onClearInitialCreateOpen) onClearInitialCreateOpen();
+    }
+  }, [initialCreateOpen]);
+
   const handleRefresh = () => {
     setRefreshing(true);
     fetchInvoicesList(1, search, statusFilter, false);
@@ -175,31 +232,79 @@ export function InvoicesScreen({
   const openCreateForm = async () => {
     setSelectedCustomerId("");
     setSelectedCustomer(null);
+    setCustomerSearch("");
     setInvoiceDate(new Date().toISOString().split("T")[0]);
-    
+
     const future = new Date();
     future.setDate(future.getDate() + 15);
     setDueDate(future.toISOString().split("T")[0]);
-    
+
     setPlaceOfSupply("");
     setNotes("");
     setLineItems([]);
     setError(undefined);
+    setShowAdvancedDetails(false);
+
+    let currentCompanyState = "Maharashtra";
+    try {
+      const profile = await getCompanyProfile();
+      currentCompanyState = profile.state || "Maharashtra";
+      setCompanyState(currentCompanyState);
+      setPlaceOfSupply(currentCompanyState);
+    } catch {
+      setCompanyState("Delhi");
+      setPlaceOfSupply("Delhi");
+      currentCompanyState = "Delhi";
+    }
 
     try {
       const cList = await listCustomers(1, 100);
       setCustomers(cList.data);
-      const profile = await getCompanyProfile();
-      setCompanyState(profile.state);
-      setPlaceOfSupply(profile.state);
-      setView("create");
+
+      let walkIn = cList.data.find(
+        (c) =>
+          c.name.toLowerCase().includes("walk-in-customer") ||
+          c.name.toLowerCase().includes("walk-in") ||
+          c.name.toLowerCase().includes("walkin")
+      );
+
+      // Auto-create Walk-in-Customer if it does not exist in DB yet
+      if (!walkIn) {
+        try {
+          walkIn = await createCustomer({
+            name: "Walk-in-Customer",
+            gstin: null,
+            state: currentCompanyState,
+            contact: null,
+            billingAddress: "Walk-in Counter",
+            shippingAddress: null,
+            creditTerms: null,
+            creditLimit: 0,
+            openingBalance: 0,
+          });
+          setCustomers((prev) => [walkIn!, ...prev]);
+        } catch {
+          if (cList.data.length > 0) {
+            walkIn = cList.data[0];
+          }
+        }
+      }
+
+      if (walkIn) {
+        setSelectedCustomerId(walkIn.id);
+        setSelectedCustomer(walkIn);
+        setPlaceOfSupply(walkIn.state);
+      }
     } catch {
-      Alert.alert("Error", "Failed to load customers list.");
+      setCustomers([]);
     }
+
+    setView("create");
   };
 
   const openEditForm = async (inv: Invoice) => {
     setError(undefined);
+    setShowAdvancedDetails(false);
     try {
       const cList = await listCustomers(1, 100);
       setCustomers(cList.data);
@@ -207,6 +312,9 @@ export function InvoicesScreen({
       setCompanyState(profile.state);
 
       setSelectedCustomerId(inv.customerId);
+      const matched = cList.data.find((c) => c.id === inv.customerId);
+      setSelectedCustomer(matched || null);
+      setCustomerSearch("");
       setInvoiceDate(inv.invoiceDate.split("T")[0]);
       setDueDate(inv.dueDate.split("T")[0]);
       setPlaceOfSupply(inv.placeOfSupply);
@@ -240,11 +348,11 @@ export function InvoicesScreen({
   };
 
   // Product Lookup
-  const searchProductsLookup = async () => {
-    if (!productSearch.trim()) return;
+  const searchProductsLookup = async (customQuery?: string) => {
+    const query = customQuery !== undefined ? customQuery : productSearch;
     setLookupLoading(true);
     try {
-      const res = await listProducts(1, 10, productSearch);
+      const res = await listProducts(1, 100, query.trim() || undefined);
       setFoundProducts(res.data);
     } catch {
       Alert.alert("Error", "Product lookup failed.");
@@ -253,30 +361,112 @@ export function InvoicesScreen({
     }
   };
 
+  useEffect(() => {
+    if (productModalOpen) {
+      searchProductsLookup("");
+    }
+  }, [productModalOpen]);
+
   const addProductToLineItems = (prod: Product) => {
     if (!prod.hsnSacCode || !prod.hsnSacCode.trim()) {
       Alert.alert("Error", `Cannot add product '${prod.name}': HSN/SAC code is mandatory on invoice line items.`);
       return;
     }
-    if (lineItems.some((item) => item.productId === prod.id)) {
-      Alert.alert("Notice", "Product already added.");
-      return;
-    }
-    const newItem: LineItemInput = {
-      productId: prod.id,
-      productName: prod.name,
-      productSku: prod.sku,
-      productUom: prod.unitOfMeasure,
-      hsnSacCode: prod.hsnSacCode || "",
-      gstRate: prod.gstRate,
-      quantity: 1,
-      unitPrice: prod.sellingPrice || 0,
-      discount: 0,
-    };
-    setLineItems((prev) => [...prev, newItem]);
+    
+    setLineItems((prev) => {
+      const existingIdx = prev.findIndex((item) => item.productId === prod.id);
+      if (existingIdx >= 0) {
+        const updated = [...prev];
+        updated[existingIdx] = {
+          ...updated[existingIdx],
+          quantity: updated[existingIdx].quantity + 1,
+        };
+        return updated;
+      } else {
+        return [
+          ...prev,
+          {
+            productId: prod.id,
+            productName: prod.name,
+            productSku: prod.sku,
+            productUom: prod.unitOfMeasure,
+            hsnSacCode: prod.hsnSacCode || "",
+            gstRate: prod.gstRate,
+            quantity: 1,
+            unitPrice: prod.sellingPrice || 0,
+            discount: 0,
+          },
+        ];
+      }
+    });
+
     setProductModalOpen(false);
     setProductSearch("");
     setFoundProducts([]);
+  };
+
+  // Barcode Scanner Handler (matches Product module scanner logic)
+  const handleBarcodeScanned = async (code: string) => {
+    const trimmed = code.trim();
+    if (!trimmed) return;
+
+    try {
+      let foundList = await searchProducts(trimmed);
+      if (foundList.length === 0) {
+        const searchRes = await listProducts(1, 20, trimmed);
+        foundList = searchRes.data;
+      }
+
+      if (foundList.length === 0) {
+        Alert.alert("Barcode Scanned", `No product found matching barcode: ${trimmed}`);
+        scanLockRef.current = false;
+        return;
+      }
+
+      const matchedProduct = foundList.find((p) => p.barcode === trimmed || p.sku === trimmed) || foundList[0];
+
+      if (!matchedProduct.hsnSacCode || !matchedProduct.hsnSacCode.trim()) {
+        Alert.alert("Error", `Cannot add product '${matchedProduct.name}': HSN/SAC code is mandatory on invoice line items.`);
+        scanLockRef.current = false;
+        return;
+      }
+
+      setLineItems((prev) => {
+        const existingIdx = prev.findIndex((item) => item.productId === matchedProduct.id);
+        if (existingIdx >= 0) {
+          const updated = [...prev];
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            quantity: updated[existingIdx].quantity + 1,
+          };
+          return updated;
+        } else {
+          return [
+            ...prev,
+            {
+              productId: matchedProduct.id,
+              productName: matchedProduct.name,
+              productSku: matchedProduct.sku,
+              productUom: matchedProduct.unitOfMeasure,
+              hsnSacCode: matchedProduct.hsnSacCode || "",
+              gstRate: matchedProduct.gstRate,
+              quantity: 1,
+              unitPrice: matchedProduct.sellingPrice || 0,
+              discount: 0,
+            },
+          ];
+        }
+      });
+
+      setScannedCode("");
+      setCameraActive(false);
+      setScanModalOpen(false);
+      scanLockRef.current = false;
+      Alert.alert("Success", `Added product '${matchedProduct.name}' to invoice.`);
+    } catch (err) {
+      Alert.alert("Error", `Failed to lookup product for barcode: ${trimmed}`);
+      scanLockRef.current = false;
+    }
   };
 
   const updateLineItem = (index: number, fields: Partial<LineItemInput>) => {
@@ -306,21 +496,21 @@ export function InvoicesScreen({
   const cgst = isIntrastate ? totalTax / 2 : 0;
   const sgst = isIntrastate ? totalTax / 2 : 0;
   const igst = !isIntrastate ? totalTax : 0;
-  const grandTotal = (subtotal + totalTax) - totalDiscount;
+  const grandTotal = subtotal + totalTax - totalDiscount;
 
-  const handleSaveInvoice = async () => {
+  const validateAndPreparePayload = () => {
     if (!selectedCustomerId) {
       Alert.alert("Error", "Please select a customer.");
-      return;
+      return null;
     }
     if (lineItems.length === 0) {
       Alert.alert("Error", "Please add at least one line item.");
-      return;
+      return null;
     }
     const missingHsn = lineItems.find((item) => !item.hsnSacCode || !item.hsnSacCode.trim());
     if (missingHsn) {
       Alert.alert("Error", `HSN/SAC code is mandatory for product '${missingHsn.productName}'.`);
-      return;
+      return null;
     }
 
     const parseDateSafely = (val: string): string | null => {
@@ -332,17 +522,16 @@ export function InvoicesScreen({
     const isoInvoiceDate = parseDateSafely(invoiceDate);
     if (!isoInvoiceDate) {
       setError("Please specify a valid invoice date.");
-      return;
+      return null;
     }
 
     const isoDueDate = parseDateSafely(dueDate);
     if (!isoDueDate) {
       setError("Please specify a valid due date.");
-      return;
+      return null;
     }
 
-    setActionLoading(true);
-    const payload = {
+    return {
       customerId: selectedCustomerId,
       invoiceDate: isoInvoiceDate,
       dueDate: isoDueDate,
@@ -355,7 +544,13 @@ export function InvoicesScreen({
         discount: item.discount,
       })),
     };
+  };
 
+  const handleSaveInvoice = async () => {
+    const payload = validateAndPreparePayload();
+    if (!payload) return;
+
+    setActionLoading(true);
     try {
       if (view === "edit" && selectedInvoice) {
         await updateInvoice(selectedInvoice.id, payload);
@@ -364,6 +559,31 @@ export function InvoicesScreen({
         await createInvoice(payload);
         Alert.alert("Success", "Draft invoice saved successfully.");
       }
+      fetchInvoicesList(1, search, statusFilter, false);
+      setView("list");
+    } catch (err: any) {
+      setError(getApiFailure(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleFinalizeDirectly = async () => {
+    const payload = validateAndPreparePayload();
+    if (!payload) return;
+
+    setActionLoading(true);
+    try {
+      let inv: Invoice;
+      if (view === "edit" && selectedInvoice) {
+        inv = await updateInvoice(selectedInvoice.id, payload);
+      } else {
+        inv = await createInvoice(payload);
+      }
+
+      const finalized = await finalizeInvoice(inv.id);
+      Alert.alert("Success", "Invoice finalized successfully. Stock deducted and posted to Khata.");
+      fetchInvoicesList(1, search, statusFilter, false);
       setView("list");
     } catch (err: any) {
       setError(getApiFailure(err));
@@ -409,6 +629,7 @@ export function InvoicesScreen({
             try {
               const res = await finalizeInvoice(selectedInvoice.id);
               setSelectedInvoice(res);
+              fetchOutstandingBalance(res);
               Alert.alert("Success", "Invoice finalized successfully.");
             } catch (err: any) {
               const errMsg = getApiFailure(err);
@@ -421,8 +642,6 @@ export function InvoicesScreen({
       ]
     );
   };
-
-
 
   const handleDeleteDraft = async (id: string) => {
     Alert.alert(
@@ -449,23 +668,23 @@ export function InvoicesScreen({
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header bar */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          {onOpenMenu && (
-            <TouchableOpacity onPress={onOpenMenu} style={styles.menuBtn}>
-              <Menu size={22} color="#1E293B" />
-            </TouchableOpacity>
-          )}
-          <Text style={styles.headerTitle}>Invoices</Text>
-        </View>
-        {view === "list" && (
+      {/* Header bar for List view */}
+      {view === "list" && (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            {onOpenMenu && (
+              <TouchableOpacity onPress={onOpenMenu} style={styles.menuBtn}>
+                <Menu size={22} color="#1E293B" />
+              </TouchableOpacity>
+            )}
+            <Text style={styles.headerTitle}>Invoices</Text>
+          </View>
           <TouchableOpacity onPress={openCreateForm} style={styles.createBtn}>
             <Plus size={16} color="#FFF" />
             <Text style={styles.createBtnText}>New</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
       {/* Main content switches */}
       {view === "list" && (
@@ -516,8 +735,8 @@ export function InvoicesScreen({
                         item.status === "draft"
                           ? styles.badgeDraft
                           : item.status === "finalized"
-                          ? styles.badgeSent
-                          : styles.badgePaid,
+                            ? styles.badgeSent
+                            : styles.badgePaid,
                       ]}
                     >
                       <Text style={styles.badgeText}>{item.status.toUpperCase()}</Text>
@@ -528,9 +747,16 @@ export function InvoicesScreen({
                     <Text style={styles.cardDate}>
                       Date: {new Date(item.invoiceDate).toLocaleDateString()}
                     </Text>
-                    <Text style={styles.cardAmount}>
-                      ₹{item.totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </Text>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={styles.cardAmount}>
+                        Total: ₹{item.totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </Text>
+                      {item.status !== "draft" && item.status !== "paid" && (
+                        <Text style={{ fontSize: 11, color: "#DC2626", fontWeight: "700", marginTop: 2 }}>
+                          Pending: ₹{(item.outstandingAmount ?? item.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        </Text>
+                      )}
+                    </View>
                   </View>
                   {item.status === "draft" && (
                     <View style={styles.cardActions}>
@@ -558,156 +784,241 @@ export function InvoicesScreen({
       )}
 
       {(view === "create" || view === "edit") && (
-        <ScrollView style={styles.formContainer}>
-          {error && (
-            <View style={styles.errorAlert}>
-              <AlertCircle size={18} color="#DC2626" />
-              <Text style={styles.errorAlertText}>{error}</Text>
-            </View>
-          )}
-
-          {/* Customer Dropdown */}
-          <Text style={styles.formLabel}>Customer</Text>
-          <View style={styles.pickerContainer}>
-            <FlatList
-              horizontal
-              data={customers}
-              keyExtractor={(c) => c.id}
-              showsHorizontalScrollIndicator={false}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => handleCustomerChange(item.id)}
-                  style={[
-                    styles.customerSelectCard,
-                    selectedCustomerId === item.id && styles.customerSelectCardActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.customerSelectText,
-                      selectedCustomerId === item.id && styles.customerSelectTextActive,
-                    ]}
-                  >
-                    {item.name}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            />
-          </View>
-
-          {/* Place of Supply */}
-          <Text style={styles.formLabel}>Place of Supply (State)</Text>
-          <TextInput
-            style={styles.formInput}
-            value={placeOfSupply}
-            onChangeText={setPlaceOfSupply}
-            placeholder="e.g. Maharashtra"
-          />
-
-          {/* Notes */}
-          <Text style={styles.formLabel}>Notes & Terms</Text>
-          <TextInput
-            style={[styles.formInput, { height: 60 }]}
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="Terms, bank account info..."
-            multiline
-          />
-
-          {/* Line items section */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Line Items</Text>
-            <TouchableOpacity
-              onPress={() => setProductModalOpen(true)}
-              style={styles.addButton}
-            >
-              <Plus size={14} color="#FFF" />
-              <Text style={styles.addButtonText}>Add Product</Text>
+        <View style={{ flex: 1, backgroundColor: "#F8FAFC" }}>
+          {/* Top Form Header */}
+          <View style={styles.formHeader}>
+            <TouchableOpacity onPress={() => setView("list")} style={styles.backBtn}>
+              <ArrowLeft size={20} color="#0F172A" />
+            </TouchableOpacity>
+            <Text style={styles.formHeaderTitle}>
+              {view === "create" ? "New Invoice" : "Edit Invoice"}
+            </Text>
+            <TouchableOpacity onPress={handleSaveInvoice} disabled={actionLoading}>
+              <Text style={styles.headerSaveText}>{actionLoading ? "Saving..." : "Save"}</Text>
             </TouchableOpacity>
           </View>
 
-          {lineItems.map((item, idx) => (
-            <View key={item.productId} style={styles.lineItemCard}>
-              <View style={styles.lineItemHeader}>
-                <Text style={styles.lineItemName}>{item.productName}</Text>
-                <TouchableOpacity onPress={() => removeLineItem(idx)}>
-                  <Trash2 size={16} color="#DC2626" />
-                </TouchableOpacity>
-              </View>
-              <View style={styles.lineItemInputs}>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text style={styles.inputLabelSub}>Qty</Text>
-                  <TextInput
-                    style={styles.subInput}
-                    value={String(item.quantity)}
-                    onChangeText={(val) => updateLineItem(idx, { quantity: parseFloat(val) || 0 })}
-                    keyboardType="numeric"
-                  />
-                </View>
-                <View style={{ flex: 1.5, marginRight: 8 }}>
-                  <Text style={styles.inputLabelSub}>Price (₹)</Text>
-                  <TextInput
-                    style={styles.subInput}
-                    value={String(item.unitPrice)}
-                    onChangeText={(val) => updateLineItem(idx, { unitPrice: parseFloat(val) || 0 })}
-                    keyboardType="numeric"
-                  />
-                </View>
-                <View style={{ flex: 1.5 }}>
-                  <Text style={styles.inputLabelSub}>Disc (₹)</Text>
-                  <TextInput
-                    style={styles.subInput}
-                    value={String(item.discount)}
-                    onChangeText={(val) => updateLineItem(idx, { discount: parseFloat(val) || 0 })}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-            </View>
-          ))}
-
-          {/* Form Summary Card */}
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>Totals Summary</Text>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Subtotal (Taxable):</Text>
-              <Text style={styles.summaryValue}>₹{subtotal.toFixed(2)}</Text>
-            </View>
-            {isIntrastate ? (
-              <>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>CGST (9% / State):</Text>
-                  <Text style={styles.summaryValue}>₹{cgst.toFixed(2)}</Text>
-                </View>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>SGST (9% / State):</Text>
-                  <Text style={styles.summaryValue}>₹{sgst.toFixed(2)}</Text>
-                </View>
-              </>
-            ) : (
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>IGST (Interstate):</Text>
-                <Text style={styles.summaryValue}>₹{igst.toFixed(2)}</Text>
+          <ScrollView style={styles.formContainer} contentContainerStyle={{ paddingBottom: 60 }}>
+            {error && (
+              <View style={styles.errorAlert}>
+                <AlertCircle size={18} color="#DC2626" />
+                <Text style={styles.errorAlertText}>{error}</Text>
               </View>
             )}
-            <View style={[styles.summaryRow, { borderTopWidth: 1, borderColor: "#E2E8F0", paddingTop: 8, marginTop: 8 }]}>
-              <Text style={[styles.summaryLabel, { fontWeight: "700" }]}>Grand Total:</Text>
-              <Text style={[styles.summaryValue, { fontWeight: "700", color: "#2563EB" }]}>₹{grandTotal.toFixed(2)}</Text>
-            </View>
-          </View>
 
-          {/* Form Actions */}
-          <View style={styles.formActions}>
-            <TouchableOpacity onPress={() => setView("list")} style={[styles.btn, styles.btnSec]}>
-              <Text style={styles.btnSecText}>Cancel</Text>
+            {/* BILL TO SECTION */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionCapsLabel}>BILL TO</Text>
+              <View style={styles.billToCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.customerNameTitle}>
+                    {selectedCustomer ? selectedCustomer.name : "Walk-in-Customer"}
+                  </Text>
+                  {selectedCustomer?.contact ? (
+                    <Text style={styles.customerContactSub}>{selectedCustomer.contact}</Text>
+                  ) : null}
+                </View>
+                <TouchableOpacity
+                  style={styles.changeCustomerBtn}
+                  onPress={() => setCustomerModalOpen(true)}
+                >
+                  <Text style={styles.changeCustomerText}>Change</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* BARCODE SCANNER ACTION BUTTON */}
+            <TouchableOpacity
+              style={styles.scanBarcodeCard}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  await requestPermission();
+                }
+                scanLockRef.current = false;
+                setCameraActive(true);
+                setScanModalOpen(true);
+              }}
+            >
+              <Camera size={18} color="#2563EB" style={{ marginRight: 8 }} />
+              <Text style={styles.scanBarcodeText}>Scan barcode to add item</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={handleSaveInvoice} disabled={actionLoading} style={[styles.btn, styles.btnPri]}>
-              <Text style={styles.btnPriText}>
-                {actionLoading ? "Saving..." : "Save Draft"}
-              </Text>
+
+            {/* ITEMS SECTION */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionCapsLabel}>ITEMS</Text>
+
+              {lineItems.length === 0 ? (
+                <View style={styles.emptyItemsBox}>
+                  <Text style={styles.emptyItemsText}>No items added yet. Scan a barcode or add manually.</Text>
+                </View>
+              ) : (
+                lineItems.map((item, idx) => {
+                  const lineTotal = item.quantity * item.unitPrice - item.discount;
+                  return (
+                    <View key={`${item.productId}-${idx}`} style={styles.itemCardDesign}>
+                      <View style={styles.itemCardTopRow}>
+                        <Text style={styles.itemCardName} numberOfLines={1}>
+                          {item.productName}
+                        </Text>
+                        <Text style={styles.itemCardUnitPrice}>
+                          ₹{item.unitPrice.toLocaleString("en-IN", { minimumFractionDigits: 0 })}
+                        </Text>
+                      </View>
+
+                      <View style={styles.itemCardBottomRow}>
+                        <View style={styles.itemCardQtyGroup}>
+                          <TouchableOpacity
+                            style={styles.qtyBtn}
+                            onPress={() => {
+                              if (item.quantity > 1) {
+                                updateLineItem(idx, { quantity: item.quantity - 1 });
+                              } else {
+                                removeLineItem(idx);
+                              }
+                            }}
+                          >
+                            <Minus size={12} color="#475569" />
+                          </TouchableOpacity>
+                          <Text style={styles.qtyText}>Qty {item.quantity}</Text>
+                          <TouchableOpacity
+                            style={styles.qtyBtn}
+                            onPress={() => updateLineItem(idx, { quantity: item.quantity + 1 })}
+                          >
+                            <Plus size={12} color="#475569" />
+                          </TouchableOpacity>
+                          <Text style={styles.gstText}> · GST {item.gstRate}%</Text>
+                        </View>
+
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                          <Text style={styles.itemCardLineTotal}>
+                            ₹{lineTotal.toLocaleString("en-IN", { minimumFractionDigits: 0 })}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => removeLineItem(idx)}
+                            style={{ marginLeft: 10, padding: 2 }}
+                          >
+                            <Trash2 size={16} color="#DC2626" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+
+              <TouchableOpacity
+                style={styles.addManualBtn}
+                onPress={() => setProductModalOpen(true)}
+              >
+                <Plus size={16} color="#0F172A" style={{ marginRight: 6 }} />
+                <Text style={styles.addManualBtnText}>+ Add item manually</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* DARK SUMMARY CARD */}
+            <View style={styles.darkSummaryCard}>
+              <View style={styles.darkSummaryRow}>
+                <Text style={styles.darkSummaryLabel}>Subtotal</Text>
+                <Text style={styles.darkSummaryValue}>
+                  ₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </Text>
+              </View>
+
+              {isIntrastate ? (
+                <View style={styles.darkSummaryRow}>
+                  <Text style={styles.darkSummaryLabel}>CGST + SGST (18%)</Text>
+                  <Text style={styles.darkSummaryValue}>
+                    ₹{(cgst + sgst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.darkSummaryRow}>
+                  <Text style={styles.darkSummaryLabel}>IGST</Text>
+                  <Text style={styles.darkSummaryValue}>
+                    ₹{igst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.darkSummaryDivider} />
+
+              <View style={styles.darkSummaryTotalRow}>
+                <Text style={styles.darkSummaryTotalLabel}>Total</Text>
+                <Text style={styles.darkSummaryTotalValue}>
+                  ₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </Text>
+              </View>
+            </View>
+
+            {/* MAIN CTA BUTTON & SUBTEXT */}
+            <View style={styles.ctaContainer}>
+              <TouchableOpacity
+                style={[styles.finalizeCtaBtn, actionLoading && { opacity: 0.7 }]}
+                disabled={actionLoading}
+                onPress={handleFinalizeDirectly}
+              >
+                <Text style={styles.finalizeCtaText}>
+                  {actionLoading ? "Processing..." : "Finalize Invoice"}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.ctaSubtext}>Deducts stock · posts to Khata</Text>
+            </View>
+
+            {/* COLLAPSIBLE ADDITIONAL DETAILS (Dates, Place of Supply, Notes) */}
+            <TouchableOpacity
+              style={styles.advancedToggleHeader}
+              onPress={() => setShowAdvancedDetails(!showAdvancedDetails)}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <SlidersHorizontal size={14} color="#64748B" style={{ marginRight: 6 }} />
+                <Text style={styles.advancedToggleTitle}>Invoice Dates & Details</Text>
+              </View>
+              {showAdvancedDetails ? <ChevronUp size={16} color="#64748B" /> : <ChevronDown size={16} color="#64748B" />}
             </TouchableOpacity>
-          </View>
-        </ScrollView>
+
+            {showAdvancedDetails && (
+              <View style={styles.advancedFormBox}>
+                <Text style={styles.formLabel}>Place of Supply (State)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={placeOfSupply}
+                  onChangeText={setPlaceOfSupply}
+                  placeholder="e.g. Maharashtra"
+                />
+
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.formLabel}>Invoice Date</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      value={invoiceDate}
+                      onChangeText={setInvoiceDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.formLabel}>Due Date</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      value={dueDate}
+                      onChangeText={setDueDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                  </View>
+                </View>
+
+                <Text style={styles.formLabel}>Notes & Terms</Text>
+                <TextInput
+                  style={[styles.formInput, { height: 60 }]}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Terms, payment instructions..."
+                  multiline
+                />
+              </View>
+            )}
+          </ScrollView>
+        </View>
       )}
 
       {view === "detail" && selectedInvoice && (
@@ -715,20 +1026,6 @@ export function InvoicesScreen({
           <TouchableOpacity onPress={() => setView("list")} style={styles.backLink}>
             <Text style={styles.backLinkText}>← Back to Invoices</Text>
           </TouchableOpacity>
-
-          {/* Load outstanding balance for payment logic */}
-          <TouchableOpacity
-            style={{ display: "none" }}
-            onLayout={async () => {
-              if (selectedInvoice && selectedInvoice.status !== "draft") {
-                try {
-                  const payList = await listInvoicePayments(selectedInvoice.id);
-                  const totalPaid = payList.reduce((sum, p) => sum + p.amount, 0);
-                  setOutstanding(Math.max(0, selectedInvoice.totalAmount - totalPaid));
-                } catch {}
-              }
-            }}
-          />
 
           <View style={styles.detailCard}>
             <View style={styles.detailHeader}>
@@ -827,6 +1124,105 @@ export function InvoicesScreen({
         </ScrollView>
       )}
 
+      {/* Barcode Scanner Modal (Identical implementation as Product module) */}
+      <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
+        <View style={styles.scannerFullScreen}>
+          {/* Header */}
+          <View style={styles.scannerHeader}>
+            <View style={styles.scannerTitleRow}>
+              <Scan color="#2563EB" size={20} style={{ marginRight: 6 }} />
+              <Text style={styles.scannerTitle}>Scan Product Barcode</Text>
+            </View>
+            <TouchableOpacity onPress={() => { setScanModalOpen(false); setCameraActive(false); scanLockRef.current = false; }}>
+              <X color="#64748B" size={22} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.scannerSubtext}>
+            Point your camera at the barcode on the product packaging (e.g. Bourbon biscuit, Lays packet).
+          </Text>
+
+          {/* Camera Viewfinder or Permission Request */}
+          {cameraActive ? (
+            <View style={styles.cameraContainer}>
+              {permission?.granted ? (
+                <>
+                  <CameraView
+                    style={styles.cameraView}
+                    facing="back"
+                    barcodeScannerSettings={{
+                      barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "code93", "itf14", "codabar", "qr"],
+                    }}
+                    onBarcodeScanned={(result) => {
+                      if (scanLockRef.current) return;
+                      scanLockRef.current = true;
+                      handleBarcodeScanned(result.data);
+                    }}
+                  />
+                  {/* Reticle Overlay */}
+                  <View style={styles.reticleOverlay}>
+                    <View style={styles.viewfinderFrame}>
+                      <View style={[styles.reticleCorner, styles.cornerTL]} />
+                      <View style={[styles.reticleCorner, styles.cornerTR]} />
+                      <View style={[styles.reticleCorner, styles.cornerBL]} />
+                      <View style={[styles.reticleCorner, styles.cornerBR]} />
+                      <View style={styles.laserBeam} />
+                    </View>
+                    <Text style={styles.viewfinderHint}>Align barcode within the frame</Text>
+                  </View>
+                </>
+              ) : (
+                <View style={styles.permissionBox}>
+                  <Camera color="#64748B" size={40} />
+                  <Text style={styles.permissionText}>Camera permission is required to scan barcodes</Text>
+                  <TouchableOpacity style={styles.grantBtn} onPress={requestPermission}>
+                    <Text style={styles.grantBtnText}>Grant Camera Access</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.openCameraBtn}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  await requestPermission();
+                }
+                scanLockRef.current = false;
+                setCameraActive(true);
+              }}
+            >
+              <Camera color="white" size={22} style={{ marginRight: 8 }} />
+              <Text style={styles.openCameraBtnText}>Open Camera Scanner</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Manual Input Fallback */}
+          <Text style={styles.orDivider}>— OR ENTER MANUALLY —</Text>
+          <View style={styles.scanInputContainer}>
+            <TextInput
+              style={styles.scanCodeInput}
+              placeholder="Type barcode number..."
+              value={scannedCode}
+              onChangeText={setScannedCode}
+              keyboardType="numeric"
+            />
+            <TouchableOpacity
+              style={[styles.applyBtn, !scannedCode.trim() && { opacity: 0.5 }]}
+              disabled={!scannedCode.trim()}
+              onPress={() => {
+                if (scannedCode.trim()) {
+                  handleBarcodeScanned(scannedCode.trim());
+                }
+              }}
+            >
+              <Check color="white" size={16} style={{ marginRight: 4 }} />
+              <Text style={styles.applyBtnText}>Apply</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* Product Lookup Modal */}
       <Modal visible={productModalOpen} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
@@ -845,7 +1241,7 @@ export function InvoicesScreen({
                 value={productSearch}
                 onChangeText={setProductSearch}
               />
-              <TouchableOpacity onPress={searchProductsLookup} style={styles.modalSearchBtn}>
+              <TouchableOpacity onPress={() => searchProductsLookup()} style={styles.modalSearchBtn}>
                 <Text style={{ color: "#FFF", fontSize: 13, fontWeight: "600" }}>Search</Text>
               </TouchableOpacity>
             </View>
@@ -873,6 +1269,65 @@ export function InvoicesScreen({
           </View>
         </View>
       </Modal>
+
+      {/* Customer Selection Modal Dropdown */}
+      <Modal visible={customerModalOpen} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Customer</Text>
+              <TouchableOpacity onPress={() => setCustomerModalOpen(false)}>
+                <X size={20} color="#1E293B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalSearchBox}>
+              <TextInput
+                style={styles.modalSearchInput}
+                placeholder="Search customer by name or contact..."
+                value={customerSearch}
+                onChangeText={setCustomerSearch}
+              />
+            </View>
+
+            <FlatList
+              data={customers.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
+                  (c.contact && c.contact.toLowerCase().includes(customerSearch.toLowerCase()))
+              )}
+              keyExtractor={(c) => c.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    styles.customerDropdownItem,
+                    selectedCustomerId === item.id && styles.customerDropdownItemActive,
+                  ]}
+                  onPress={() => {
+                    handleCustomerChange(item.id);
+                    setCustomerModalOpen(false);
+                    setCustomerSearch("");
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.customerDropdownName,
+                        selectedCustomerId === item.id && styles.customerDropdownNameActive,
+                      ]}
+                    >
+                      {item.name}
+                    </Text>
+                    {item.contact && <Text style={styles.customerDropdownSub}>{item.contact}</Text>}
+                  </View>
+                  {selectedCustomerId === item.id && <Check size={18} color="#2563EB" />}
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
+
       {selectedInvoice && (
         <ShareModal
           isOpen={shareModalOpen}
@@ -923,6 +1378,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#F8FAFC",
   },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1E293B",
+  },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -958,6 +1418,29 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginLeft: 4,
     fontSize: 12,
+  },
+  formHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "#FFF",
+    borderBottomWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  backBtn: {
+    padding: 4,
+  },
+  formHeaderTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  headerSaveText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#2563EB",
   },
   searchContainer: {
     padding: 12,
@@ -1081,124 +1564,283 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
-  formLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#334155",
-    marginBottom: 6,
+  sectionBlock: {
+    marginBottom: 16,
   },
-  pickerContainer: {
-    marginBottom: 12,
-    height: 38,
+  sectionCapsLabel: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#94A3B8",
+    letterSpacing: 0.8,
+    marginBottom: 8,
   },
-  customerSelectCard: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  billToCard: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     backgroundColor: "#FFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    borderRadius: 20,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  customerNameTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  customerContactSub: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  changeCustomerBtn: {
+    paddingLeft: 12,
+  },
+  changeCustomerText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  scanBarcodeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F0F6FF",
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#3B82F6",
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginBottom: 20,
+  },
+  scanBarcodeText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  emptyItemsBox: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 20,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  emptyItemsText: {
+    fontSize: 13,
+    color: "#94A3B8",
+  },
+  itemCardDesign: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+  },
+  itemCardTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  itemCardName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+    flex: 1,
     marginRight: 8,
   },
-  customerSelectCardActive: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
+  itemCardUnitPrice: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
   },
-  customerSelectText: {
+  itemCardBottomRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  itemCardQtyGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  qtyBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+  },
+  qtyText: {
     fontSize: 12,
-    color: "#475569",
-  },
-  customerSelectTextActive: {
-    color: "#FFF",
+    color: "#64748B",
+    marginHorizontal: 6,
     fontWeight: "600",
   },
-  formInput: {
+  gstText: {
+    fontSize: 12,
+    color: "#94A3B8",
+    fontWeight: "500",
+  },
+  itemCardLineTotal: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  addManualBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#FFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  addManualBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  darkSummaryCard: {
+    backgroundColor: "#0F172A",
+    borderRadius: 16,
+    padding: 18,
+    marginVertical: 16,
+  },
+  darkSummaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  darkSummaryLabel: {
+    fontSize: 13,
+    color: "#94A3B8",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryValue: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryDivider: {
+    height: 1,
+    backgroundColor: "#1E293B",
+    marginVertical: 8,
+  },
+  darkSummaryTotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  darkSummaryTotalLabel: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryTotalValue: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  ctaContainer: {
+    marginBottom: 16,
+  },
+  finalizeCtaBtn: {
+    backgroundColor: "#2563EB",
+    borderRadius: 12,
+    height: 50,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  finalizeCtaText: {
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+  ctaSubtext: {
+    textAlign: "center",
+    fontSize: 11,
+    color: "#64748B",
+    marginTop: 8,
+  },
+  advancedToggleHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderColor: "#E2E8F0",
+    marginTop: 8,
+  },
+  advancedToggleTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  advancedFormBox: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  formLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569",
+    marginBottom: 4,
+  },
+  formInput: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
     borderRadius: 6,
     height: 38,
     paddingHorizontal: 10,
-    marginBottom: 14,
+    marginBottom: 10,
     fontSize: 13,
     color: "#334155",
   },
-  sectionHeader: {
+  customerDropdownItem: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 10,
-    marginBottom: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+    borderRadius: 6,
   },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
+  customerDropdownItemActive: {
+    backgroundColor: "#EFF6FF",
+  },
+  customerDropdownName: {
+    fontSize: 13,
+    fontWeight: "600",
     color: "#1E293B",
   },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#2563EB",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 4,
+  customerDropdownNameActive: {
+    color: "#2563EB",
   },
-  addButtonText: {
-    color: "#FFF",
+  customerDropdownSub: {
     fontSize: 11,
-    fontWeight: "600",
-    marginLeft: 4,
-  },
-  lineItemCard: {
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 10,
-  },
-  lineItemHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  lineItemName: {
-    fontWeight: "600",
-    fontSize: 13,
-    color: "#1E293B",
-  },
-  lineItemInputs: {
-    flexDirection: "row",
-  },
-  inputLabelSub: {
-    fontSize: 10,
     color: "#64748B",
-    marginBottom: 3,
-  },
-  subInput: {
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    height: 32,
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 0,
-    fontSize: 12,
-    color: "#334155",
-    backgroundColor: "#FAFAFA",
-  },
-  summaryCard: {
-    backgroundColor: "#F1F5F9",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 16,
-    marginBottom: 20,
-  },
-  summaryTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#1E293B",
-    marginBottom: 8,
+    marginTop: 2,
   },
   summaryRow: {
     flexDirection: "row",
@@ -1213,11 +1855,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "#1E293B",
-  },
-  formActions: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 40,
   },
   btn: {
     height: 40,
@@ -1391,5 +2028,160 @@ const styles = StyleSheet.create({
   productLookupSku: {
     fontSize: 11,
     color: "#64748B",
+  },
+  // Scanner Styles (identical to product module)
+  scannerFullScreen: {
+    flex: 1,
+    backgroundColor: "white",
+    padding: 16,
+    paddingTop: 50,
+  },
+  scannerHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  scannerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  scannerTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  scannerSubtext: {
+    fontSize: 12,
+    color: "#64748B",
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  cameraContainer: {
+    height: 280,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 16,
+    backgroundColor: "#0F172A",
+  },
+  cameraView: {
+    flex: 1,
+  },
+  reticleOverlay: {
+    ...(StyleSheet.absoluteFill as object),
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  viewfinderFrame: {
+    width: 240,
+    height: 120,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    position: "relative",
+  },
+  reticleCorner: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    borderColor: "#2563EB",
+  },
+  cornerTL: { top: -2, left: -2, borderTopWidth: 3, borderLeftWidth: 3 },
+  cornerTR: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
+  cornerBL: { bottom: -2, left: -2, borderBottomWidth: 3, borderLeftWidth: 3 },
+  cornerBR: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
+  laserBeam: {
+    width: "85%",
+    height: 2,
+    backgroundColor: "#EF4444",
+    shadowColor: "#EF4444",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+  },
+  viewfinderHint: {
+    color: "rgba(255, 255, 255, 0.7)",
+    fontSize: 11,
+    marginTop: 12,
+    fontWeight: "600",
+  },
+  permissionBox: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 12,
+  },
+  permissionText: {
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  grantBtn: {
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  grantBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  openCameraBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0F172A",
+    height: 56,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  openCameraBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  orDivider: {
+    textAlign: "center",
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1,
+    marginBottom: 12,
+  },
+  scanInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
+    gap: 8,
+  },
+  scanCodeInput: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+  },
+  applyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2563EB",
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  applyBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 13,
   },
 });

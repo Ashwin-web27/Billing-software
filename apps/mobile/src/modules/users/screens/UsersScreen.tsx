@@ -16,11 +16,23 @@ import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu } from "lucide-react-
 import { listUsers, createUser, updateUser, deleteUser, type CompanyUser, getApiFailure } from "../../auth/api";
 
 const FEATURES = [
-  { id: "dashboard", label: "Dashboard Metrics" },
-  { id: "customers", label: "Manage Customers" },
-  { id: "vendors", label: "Manage Vendors" },
-  { id: "products", label: "Manage Products" },
-  { id: "settings", label: "Manage Settings & Taxes" },
+  { id: "dashboard", label: "Dashboard" },
+  { id: "customers", label: "Customers" },
+  { id: "khata", label: "Khata Ledger" },
+  { id: "quotations", label: "Quotations" },
+  { id: "invoices", label: "Invoices" },
+  { id: "eway_bill", label: "E-Way Bills" },
+  { id: "reports", label: "Reports" },
+  { id: "gst_reports", label: "GST Reports" },
+  { id: "vendors", label: "Vendors" },
+  { id: "purchase_orders", label: "Purchase Orders" },
+  { id: "expenses", label: "Expenses" },
+  { id: "products", label: "Products" },
+  { id: "production", label: "Production" },
+  { id: "barcode", label: "Barcodes" },
+  { id: "inventory", label: "Inventory" },
+  { id: "taxes", label: "Tax Config" },
+  { id: "settings", label: "Settings" },
 ];
 
 export function UsersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
@@ -63,7 +75,7 @@ export function UsersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
     setEmail("");
     setPassword("");
     setRole("staff");
-    setSelectedPermissions(["dashboard", "customers", "vendors", "products", "settings"]);
+    setSelectedPermissions(FEATURES.map((f) => f.id));
     setError(undefined);
     setModalOpen(true);
   };

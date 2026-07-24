@@ -163,8 +163,9 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setActiveForm("none");
       loadLedger(selectedCustomer.id);
       loadAdjustmentData(selectedCustomer.id);
-    } catch {
-      Alert.alert("Error", "Failed to issue credit note.");
+    } catch (err: any) {
+      const msg = err.response?.data?.detail?.message || err.response?.data?.message || err.message || "Failed to issue credit note.";
+      Alert.alert("Error", msg);
     } finally {
       setLoading(false);
     }
@@ -195,8 +196,9 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setDnNotes("");
       setActiveForm("none");
       loadLedger(selectedCustomer.id);
-    } catch {
-      Alert.alert("Error", "Failed to issue debit note.");
+    } catch (err: any) {
+      const msg = err.response?.data?.detail?.message || err.response?.data?.message || err.message || "Failed to issue debit note.";
+      Alert.alert("Error", msg);
     } finally {
       setLoading(false);
     }
@@ -401,7 +403,7 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                     onPress={() => setSelectedInvoiceId(inv.id)}
                   >
                     <Text style={[styles.selectorItemText, selectedInvoiceId === inv.id && styles.selectorItemTextActive]}>
-                      {inv.invoiceNumber} (₹{inv.totalAmount})
+                      {inv.invoiceNumber} (Pending: ₹{(inv.outstandingAmount ?? inv.totalAmount).toFixed(2)} | Total: ₹{inv.totalAmount.toFixed(2)})
                     </Text>
                   </TouchableOpacity>
                 ))}

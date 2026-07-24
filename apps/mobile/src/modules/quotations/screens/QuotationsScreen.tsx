@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   StyleSheet,
   Text,
@@ -31,7 +31,15 @@ import {
   Copy,
   Check,
   RefreshCw,
+  ChevronDown,
+  Scan,
+  Camera,
+  ArrowLeft,
+  Minus,
+  SlidersHorizontal,
+  ChevronUp,
 } from "lucide-react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import {
   listQuotations,
   getQuotation,
@@ -43,7 +51,9 @@ import {
   duplicateQuotation,
   convertQuotationToInvoice,
   listCustomers,
+  createCustomer,
   listProducts,
+  searchProducts,
   getCompanyProfile,
   getApiFailure,
   type Quotation,
@@ -68,9 +78,13 @@ interface LineItemInput {
 export function QuotationsScreen({
   onOpenMenu,
   onNavigateToInvoice,
+  initialCreateOpen,
+  onClearInitialCreateOpen,
 }: {
   onOpenMenu?: () => void;
   onNavigateToInvoice?: (invoiceId: string) => void;
+  initialCreateOpen?: boolean;
+  onClearInitialCreateOpen?: () => void;
 }) {
   const [view, setView] = useState<"list" | "create" | "edit" | "detail">("list");
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -83,28 +97,19 @@ export function QuotationsScreen({
 
   // Detail View State
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(null);
+  const [invoicePreview, setInvoicePreview] = useState<Invoice | null>(null);
 
   // Share Modal States
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareChannel, setShareChannel] = useState<"email" | "whatsapp">("email");
   const [shareRecipient, setShareRecipient] = useState("");
 
-  const handleOpenShare = (channel: "email" | "whatsapp") => {
-    if (!selectedQuotation) return;
-    setShareChannel(channel);
-    
-    const matchedCustomer = customers.find((c) => c.id === selectedQuotation.customerId);
-    const contactInfo = matchedCustomer?.contact || "";
-    const isEmail = contactInfo.includes("@");
-    
-    if (channel === "email") {
-      setShareRecipient(isEmail ? contactInfo : "");
-    } else {
-      setShareRecipient(!isEmail ? contactInfo : "");
-    }
-    setShareModalOpen(true);
-  };
-  const [invoicePreview, setInvoicePreview] = useState<Invoice | null>(null);
+  // Scanner State (Identical scanner implementation as Product & Invoice modules)
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [scannedCode, setScannedCode] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const scanLockRef = useRef(false);
 
   // Form States
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -116,6 +121,7 @@ export function QuotationsScreen({
   const [placeOfSupply, setPlaceOfSupply] = useState("");
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<LineItemInput[]>([]);
+  const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
 
   // Product Lookup States
   const [productSearch, setProductSearch] = useState("");
@@ -126,11 +132,31 @@ export function QuotationsScreen({
   const [error, setError] = useState<string>();
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Customer Dropdown Modal States
+  const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState("");
+
+  const handleOpenShare = (channel: "email" | "whatsapp") => {
+    if (!selectedQuotation) return;
+    setShareChannel(channel);
+
+    const matchedCustomer = customers.find((c) => c.id === selectedQuotation.customerId);
+    const contactInfo = matchedCustomer?.contact || "";
+    const isEmail = contactInfo.includes("@");
+
+    if (channel === "email") {
+      setShareRecipient(isEmail ? contactInfo : "");
+    } else {
+      setShareRecipient(!isEmail ? contactInfo : "");
+    }
+    setShareModalOpen(true);
+  };
+
   // Fetch List
-  const fetchQuotes = async (p = 1, q = search, s = statusFilter, append = false) => {
+  const fetchQuotes = async (p = 1, q = search, st = statusFilter, append = false) => {
     setLoading(true);
     try {
-      const res = await listQuotations(p, 10, s || undefined, q || undefined);
+      const res = await listQuotations(p, 10, st || undefined, q || undefined);
       if (append) {
         setQuotations((prev) => [...prev, ...res.data]);
       } else {
@@ -138,7 +164,7 @@ export function QuotationsScreen({
       }
       setTotal(res.meta.total);
     } catch {
-      Alert.alert("Error", "Failed to load quotations.");
+      Alert.alert("Error", "Failed to fetch quotations list.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -151,6 +177,13 @@ export function QuotationsScreen({
       setPage(1);
     }
   }, [view, search, statusFilter]);
+
+  useEffect(() => {
+    if (initialCreateOpen) {
+      openCreateForm();
+      if (onClearInitialCreateOpen) onClearInitialCreateOpen();
+    }
+  }, [initialCreateOpen]);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -170,68 +203,127 @@ export function QuotationsScreen({
   const openCreateForm = async () => {
     setSelectedCustomerId("");
     setSelectedCustomer(null);
+    setCustomerSearch("");
     setQuotationDate(new Date().toISOString().split("T")[0]);
-    setExpiryDate("");
+
+    const future = new Date();
+    future.setDate(future.getDate() + 15);
+    setExpiryDate(future.toISOString().split("T")[0]);
+
     setPlaceOfSupply("");
     setNotes("");
     setLineItems([]);
     setError(undefined);
-    setView("create");
+    setShowAdvancedDetails(false);
+
+    let currentCompanyState = "Maharashtra";
+    try {
+      const profile = await getCompanyProfile();
+      currentCompanyState = profile.state || "Maharashtra";
+      setCompanyState(currentCompanyState);
+      setPlaceOfSupply(currentCompanyState);
+    } catch {
+      setCompanyState("Delhi");
+      setPlaceOfSupply("Delhi");
+      currentCompanyState = "Delhi";
+    }
 
     try {
       const cRes = await listCustomers(1, 100);
       setCustomers(cRes.data);
-      const company = await getCompanyProfile();
-      setCompanyState(company.state);
-      setPlaceOfSupply(company.state);
-    } catch {}
+
+      let walkIn = cRes.data.find(
+        (c) =>
+          c.name.toLowerCase().includes("walk-in-customer") ||
+          c.name.toLowerCase().includes("walk-in") ||
+          c.name.toLowerCase().includes("walkin")
+      );
+
+      // Auto-create Walk-in-Customer if it does not exist in DB yet
+      if (!walkIn) {
+        try {
+          walkIn = await createCustomer({
+            name: "Walk-in-Customer",
+            gstin: null,
+            state: currentCompanyState,
+            contact: null,
+            billingAddress: "Walk-in Counter",
+            shippingAddress: null,
+            creditTerms: null,
+            creditLimit: 0,
+            openingBalance: 0,
+          });
+          setCustomers((prev) => [walkIn!, ...prev]);
+        } catch {
+          if (cRes.data.length > 0) {
+            walkIn = cRes.data[0];
+          }
+        }
+      }
+
+      if (walkIn) {
+        setSelectedCustomerId(walkIn.id);
+        setSelectedCustomer(walkIn);
+        setPlaceOfSupply(walkIn.state);
+      }
+    } catch {
+      setCustomers([]);
+    }
+
+    setView("create");
   };
 
   const openEditForm = async (q: Quotation) => {
-    setSelectedCustomerId(q.customerId);
-    setQuotationDate(q.quotationDate.split("T")[0]);
-    setExpiryDate(q.expiryDate ? q.expiryDate.split("T")[0] : "");
-    setPlaceOfSupply(q.placeOfSupply);
-    setNotes(q.notes || "");
     setError(undefined);
-
-    const items = q.items.map((i) => ({
-      productId: i.productId,
-      productName: i.productName,
-      productSku: i.productSku,
-      productUom: i.productUom,
-      hsnSacCode: i.hsnSacCode,
-      gstRate: i.gstRate,
-      quantity: i.quantity,
-      unitPrice: i.unitPrice,
-      discount: i.discount,
-    }));
-    setLineItems(items);
-    setView("edit");
-
+    setShowAdvancedDetails(false);
     try {
       const cRes = await listCustomers(1, 100);
       setCustomers(cRes.data);
       const company = await getCompanyProfile();
       setCompanyState(company.state);
-    } catch {}
+
+      setSelectedCustomerId(q.customerId);
+      const matched = cRes.data.find((c) => c.id === q.customerId);
+      setSelectedCustomer(matched || null);
+      setCustomerSearch("");
+      setQuotationDate(q.quotationDate.split("T")[0]);
+      setExpiryDate(q.expiryDate ? q.expiryDate.split("T")[0] : "");
+      setPlaceOfSupply(q.placeOfSupply);
+      setNotes(q.notes || "");
+
+      const items = q.items.map((i) => ({
+        productId: i.productId,
+        productName: i.productName,
+        productSku: i.productSku,
+        productUom: i.productUom,
+        hsnSacCode: i.hsnSacCode,
+        gstRate: i.gstRate,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        discount: i.discount,
+      }));
+      setLineItems(items);
+      setView("edit");
+    } catch {
+      Alert.alert("Error", "Failed to load quotation details.");
+    }
   };
 
-  // Customer selection helper
-  useEffect(() => {
-    const cust = customers.find((x) => x.id === selectedCustomerId);
-    setSelectedCustomer(cust ?? null);
-    if (cust && view === "create") {
+  const handleCustomerChange = (cId: string) => {
+    setSelectedCustomerId(cId);
+    const cust = customers.find((c) => c.id === cId);
+    setSelectedCustomer(cust || null);
+    if (cust) {
       setPlaceOfSupply(cust.state);
     }
-  }, [selectedCustomerId, customers]);
+  };
 
   // Product Search Lookup
-  const handleProductSearch = async () => {
-    if (!productSearch.trim()) return;
+  const handleProductSearch = async (customQuery?: string) => {
+    const query = customQuery !== undefined ? customQuery : productSearch;
     setLookupLoading(true);
     try {
-      const res = await listProducts(1, 20, productSearch);
+      const res = await listProducts(1, 100, query.trim() || undefined);
       setFoundProducts(res.data);
     } catch {
       Alert.alert("Error", "Product search failed.");
@@ -240,101 +332,153 @@ export function QuotationsScreen({
     }
   };
 
+  useEffect(() => {
+    if (productModalOpen) {
+      handleProductSearch("");
+    }
+  }, [productModalOpen]);
+
   const addProductToLineItems = (product: Product) => {
-    if (lineItems.some((item) => item.productId === product.id)) {
-      Alert.alert("Notice", `Product '${product.name}' is already added.`);
+    if (!product.hsnSacCode || !product.hsnSacCode.trim()) {
+      Alert.alert("Error", `Cannot add product '${product.name}': HSN/SAC code is mandatory on line items.`);
       return;
     }
 
-    const newItem: LineItemInput = {
-      productId: product.id,
-      productName: product.name,
-      productSku: product.sku,
-      productUom: product.unitOfMeasure,
-      hsnSacCode: product.hsnSacCode,
-      gstRate: product.gstRate,
-      quantity: 1,
-      unitPrice: product.sellingPrice ?? 0,
-      discount: 0,
-    };
+    setLineItems((prev) => {
+      const existingIdx = prev.findIndex((item) => item.productId === product.id);
+      if (existingIdx >= 0) {
+        const updated = [...prev];
+        updated[existingIdx] = {
+          ...updated[existingIdx],
+          quantity: updated[existingIdx].quantity + 1,
+        };
+        return updated;
+      } else {
+        return [
+          ...prev,
+          {
+            productId: product.id,
+            productName: product.name,
+            productSku: product.sku,
+            productUom: product.unitOfMeasure,
+            hsnSacCode: product.hsnSacCode || "",
+            gstRate: product.gstRate,
+            quantity: 1,
+            unitPrice: product.sellingPrice || 0,
+            discount: 0,
+          },
+        ];
+      }
+    });
 
-    setLineItems((prev) => [...prev, newItem]);
     setProductModalOpen(false);
     setProductSearch("");
     setFoundProducts([]);
   };
 
+  // Barcode Scanner Handler (matches Product & Invoice modules scanner logic)
+  const handleBarcodeScanned = async (code: string) => {
+    const trimmed = code.trim();
+    if (!trimmed) return;
+
+    try {
+      let foundList = await searchProducts(trimmed);
+      if (foundList.length === 0) {
+        const searchRes = await listProducts(1, 20, trimmed);
+        foundList = searchRes.data;
+      }
+
+      if (foundList.length === 0) {
+        Alert.alert("Barcode Scanned", `No product found matching barcode: ${trimmed}`);
+        scanLockRef.current = false;
+        return;
+      }
+
+      const matchedProduct = foundList.find((p) => p.barcode === trimmed || p.sku === trimmed) || foundList[0];
+
+      if (!matchedProduct.hsnSacCode || !matchedProduct.hsnSacCode.trim()) {
+        Alert.alert("Error", `Cannot add product '${matchedProduct.name}': HSN/SAC code is mandatory on line items.`);
+        scanLockRef.current = false;
+        return;
+      }
+
+      setLineItems((prev) => {
+        const existingIdx = prev.findIndex((item) => item.productId === matchedProduct.id);
+        if (existingIdx >= 0) {
+          const updated = [...prev];
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            quantity: updated[existingIdx].quantity + 1,
+          };
+          return updated;
+        } else {
+          return [
+            ...prev,
+            {
+              productId: matchedProduct.id,
+              productName: matchedProduct.name,
+              productSku: matchedProduct.sku,
+              productUom: matchedProduct.unitOfMeasure,
+              hsnSacCode: matchedProduct.hsnSacCode || "",
+              gstRate: matchedProduct.gstRate,
+              quantity: 1,
+              unitPrice: matchedProduct.sellingPrice || 0,
+              discount: 0,
+            },
+          ];
+        }
+      });
+
+      setScannedCode("");
+      setCameraActive(false);
+      setScanModalOpen(false);
+      scanLockRef.current = false;
+      Alert.alert("Success", `Added product '${matchedProduct.name}' to quotation.`);
+    } catch (err) {
+      Alert.alert("Error", `Failed to lookup product for barcode: ${trimmed}`);
+      scanLockRef.current = false;
+    }
+  };
+
+  const updateLineItem = (index: number, fields: Partial<LineItemInput>) => {
+    setLineItems((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, ...fields } : item))
+    );
+  };
+
   const removeLineItem = (index: number) => {
-    setLineItems((prev) => prev.filter((_, i) => i !== index));
+    setLineItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const updateItemQty = (index: number, val: string) => {
-    const qty = parseFloat(val) || 0;
-    setLineItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, quantity: qty } : item))
-    );
-  };
-
-  const updateItemPrice = (index: number, val: string) => {
-    const price = parseFloat(val) || 0;
-    setLineItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, unitPrice: price } : item))
-    );
-  };
-
-  const updateItemDiscount = (index: number, val: string) => {
-    const disc = parseFloat(val) || 0;
-    setLineItems((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, discount: disc } : item))
-    );
-  };
-
-  // Calculations
+  // Real-time calculations
   const isIntraState = placeOfSupply.trim().toLowerCase() === companyState.trim().toLowerCase();
-
   let subtotal = 0;
-  let cgstTotal = 0;
-  let sgstTotal = 0;
-  let igstTotal = 0;
+  let totalTax = 0;
+  let totalDiscount = 0;
 
   lineItems.forEach((item) => {
-    const itemSub = (item.quantity * item.unitPrice) - item.discount;
-    subtotal += itemSub;
-    
-    const lineGst = itemSub * (item.gstRate / 100);
-    if (isIntraState) {
-      cgstTotal += lineGst / 2;
-      sgstTotal += lineGst / 2;
-    } else {
-      igstTotal += lineGst;
-    }
+    const gross = item.quantity * item.unitPrice;
+    const tax = gross * (item.gstRate / 100);
+    subtotal += gross;
+    totalTax += tax;
+    totalDiscount += item.discount;
   });
 
-  const gstTotal = cgstTotal + sgstTotal + igstTotal;
-  const grandTotal = subtotal + gstTotal;
+  const cgst = isIntraState ? totalTax / 2 : 0;
+  const sgst = isIntraState ? totalTax / 2 : 0;
+  const igst = !isIntraState ? totalTax : 0;
+  const grandTotal = subtotal + totalTax - totalDiscount;
 
-  // Submit Handler
   const handleSaveQuotation = async () => {
     setError(undefined);
 
     if (!selectedCustomerId) {
-      setError("Please select a customer.");
-      return;
-    }
-    if (!placeOfSupply) {
-      setError("Please specify a place of supply.");
+      Alert.alert("Error", "Please select a customer.");
       return;
     }
     if (lineItems.length === 0) {
-      setError("Please add at least one product.");
+      Alert.alert("Error", "Please add at least one line item.");
       return;
-    }
-
-    for (const item of lineItems) {
-      if (item.quantity <= 0 || item.unitPrice <= 0) {
-        setError(`Quantity & price for '${item.productName}' must be greater than zero.`);
-        return;
-      }
     }
 
     const parseDateSafely = (val: string): string | null => {
@@ -378,6 +522,7 @@ export function QuotationsScreen({
         await createQuotation(payload);
         Alert.alert("Success", "Quotation saved as Draft.");
       }
+      fetchQuotes(1, search, statusFilter, false);
       setView("list");
     } catch (err: any) {
       setError(getApiFailure(err));
@@ -386,9 +531,7 @@ export function QuotationsScreen({
     }
   };
 
-  // Detail View Actions
-  // handleSend replaced by handleOpenShare
-
+  // Detail Actions
   const handleAccept = async () => {
     if (!selectedQuotation) return;
     setActionLoading(true);
@@ -423,6 +566,7 @@ export function QuotationsScreen({
     try {
       const res = await duplicateQuotation(selectedQuotation.id);
       Alert.alert("Success", `Duplicated quotation as Draft: ${res.quotationNumber}`);
+      fetchQuotes(1, search, statusFilter, false);
       setView("list");
     } catch {
       Alert.alert("Error", "Duplication failed.");
@@ -437,10 +581,9 @@ export function QuotationsScreen({
     try {
       const res = await convertQuotationToInvoice(selectedQuotation.id);
       setInvoicePreview(res);
-      // Reload details
       const details = await getQuotation(selectedQuotation.id);
       setSelectedQuotation(details);
-      Alert.alert("Success", "Quotation converted. Pre-filled Invoice DTO details generated below.");
+      Alert.alert("Success", "Quotation converted to draft invoice!");
     } catch (err: any) {
       Alert.alert("Error", getApiFailure(err));
     } finally {
@@ -470,7 +613,6 @@ export function QuotationsScreen({
     );
   };
 
-  // Status Style Helper
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
       case "draft":
@@ -492,34 +634,27 @@ export function QuotationsScreen({
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* ── HEADER ────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
-        {view === "list" ? (
-          <TouchableOpacity onPress={onOpenMenu} style={styles.menuBtn}>
-            <Menu color="#1E293B" size={24} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity onPress={() => { setView("list"); setInvoicePreview(null); }} style={styles.menuBtn}>
-            <Text style={styles.backLink}>Back</Text>
-          </TouchableOpacity>
-        )}
-        <Text style={styles.headerTitle}>
-          {view === "list" && "Quotations"}
-          {view === "create" && "New Quote"}
-          {view === "edit" && "Edit Quote"}
-          {view === "detail" && "Quote Details"}
-        </Text>
-        {view === "list" && (
+      {/* Header bar for List view */}
+      {view === "list" && (
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            {onOpenMenu && (
+              <TouchableOpacity onPress={onOpenMenu} style={styles.menuBtn}>
+                <Menu size={22} color="#1E293B" />
+              </TouchableOpacity>
+            )}
+            <Text style={styles.headerTitle}>Quotations</Text>
+          </View>
           <TouchableOpacity onPress={openCreateForm} style={styles.createBtn}>
-            <Plus color="white" size={20} />
+            <Plus size={16} color="#FFF" />
+            <Text style={styles.createBtnText}>New</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
-      {/* ── LIST VIEW ─────────────────────────────────────────────────── */}
+      {/* List View */}
       {view === "list" && (
         <View style={{ flex: 1 }}>
-          {/* Search Box */}
           <View style={styles.searchBar}>
             <Search color="#94A3B8" size={18} />
             <TextInput
@@ -530,7 +665,6 @@ export function QuotationsScreen({
             />
           </View>
 
-          {/* Quick Filters */}
           <View style={styles.filtersRow}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {["", "draft", "sent", "accepted", "rejected", "expired", "converted"].map((st) => (
@@ -550,7 +684,6 @@ export function QuotationsScreen({
             </ScrollView>
           </View>
 
-          {/* Quotations List */}
           {loading && quotations.length === 0 ? (
             <ActivityIndicator style={{ marginTop: 40 }} size="large" color="#2563EB" />
           ) : (
@@ -589,16 +722,16 @@ export function QuotationsScreen({
                       Date: {item.quotationDate.split("T")[0]} | Expiry: {item.expiryDate ? item.expiryDate.split("T")[0] : "N/A"}
                     </Text>
                     <View style={styles.cardFooter}>
-                      <Text style={styles.cardTotal}>₹{item.totalAmount.toFixed(2)}</Text>
+                      <Text style={styles.cardTotal}>₹{item.totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</Text>
                       <View style={{ flexDirection: "row", gap: 12 }}>
                         {item.status === "draft" && (
                           <TouchableOpacity onPress={() => openEditForm(item)}>
-                            <Edit2 size={16} color="#64748B" />
+                            <Edit2 size={16} color="#D97706" />
                           </TouchableOpacity>
                         )}
                         {item.status === "draft" && (
                           <TouchableOpacity onPress={() => handleDeleteQuote(item.id)}>
-                            <Trash2 size={16} color="#EF4444" />
+                            <Trash2 size={16} color="#DC2626" />
                           </TouchableOpacity>
                         )}
                       </View>
@@ -608,6 +741,7 @@ export function QuotationsScreen({
               }}
               ListEmptyComponent={
                 <View style={styles.emptyContainer}>
+                  <FileText size={40} color="#94A3B8" />
                   <Text style={styles.emptyText}>No quotations found.</Text>
                 </View>
               }
@@ -616,189 +750,252 @@ export function QuotationsScreen({
         </View>
       )}
 
-      {/* ── CREATE / EDIT VIEW ────────────────────────────────────────── */}
+      {/* CREATE / EDIT VIEW (Matching exact invoice form design) */}
       {(view === "create" || view === "edit") && (
-        <ScrollView style={styles.formContainer} keyboardShouldPersistTaps="handled">
-          {error && (
-            <View style={styles.errorAlert}>
-              <AlertCircle color="#DC2626" size={16} />
-              <Text style={styles.errorAlertText}>{error}</Text>
-            </View>
-          )}
-
-          {/* Select Customer */}
-          <Text style={styles.label}>Customer *</Text>
-          <View style={styles.selectWrapper}>
-            <TextInput
-              style={[styles.input, { backgroundColor: "#F1F5F9" }]}
-              editable={false}
-              placeholder="Select customer from below..."
-              value={selectedCustomer ? selectedCustomer.name : ""}
-            />
-          </View>
-          {/* Quick list of first few loaded customers for easier selection */}
-          <ScrollView horizontal style={{ marginBottom: 12 }} showsHorizontalScrollIndicator={false}>
-            {customers.map((c) => (
-              <TouchableOpacity
-                key={c.id}
-                onPress={() => setSelectedCustomerId(c.id)}
-                style={[
-                  styles.quickCustBtn,
-                  selectedCustomerId === c.id && styles.quickCustBtnActive,
-                ]}
-              >
-                <Text style={styles.quickCustText}>{c.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Place of Supply */}
-          <Text style={styles.label}>Place of Supply *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Maharashtra"
-            value={placeOfSupply}
-            onChangeText={setPlaceOfSupply}
-          />
-
-          {/* Quotation Date */}
-          <Text style={styles.label}>Quotation Date (YYYY-MM-DD) *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="YYYY-MM-DD"
-            value={quotationDate}
-            onChangeText={setQuotationDate}
-          />
-
-          {/* Expiry Date */}
-          <Text style={styles.label}>Expiry Date (YYYY-MM-DD, Optional)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="YYYY-MM-DD"
-            value={expiryDate}
-            onChangeText={setExpiryDate}
-          />
-
-          {/* Products Panel */}
-          <View style={styles.formProductHeader}>
-            <Text style={styles.sectionTitle}>Line Items ({lineItems.length})</Text>
-            <TouchableOpacity onPress={() => setProductModalOpen(true)} style={styles.addProductBtn}>
-              <Plus color="#2563EB" size={16} />
-              <Text style={styles.addProductBtnText}>Add Product</Text>
+        <View style={{ flex: 1, backgroundColor: "#F8FAFC" }}>
+          {/* Top Form Header */}
+          <View style={styles.formHeader}>
+            <TouchableOpacity onPress={() => setView("list")} style={styles.backBtn}>
+              <ArrowLeft size={20} color="#0F172A" />
+            </TouchableOpacity>
+            <Text style={styles.formHeaderTitle}>
+              {view === "create" ? "New Quotation" : "Edit Quotation"}
+            </Text>
+            <TouchableOpacity onPress={handleSaveQuotation} disabled={actionLoading}>
+              <Text style={styles.headerSaveText}>{actionLoading ? "Saving..." : "Save"}</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Items list */}
-          {lineItems.map((item, idx) => {
-            const itemSub = (item.quantity * item.unitPrice) - item.discount;
-            const itemGst = itemSub * (item.gstRate / 100);
-            const itemTotal = itemSub + itemGst;
+          <ScrollView style={styles.formContainer} contentContainerStyle={{ paddingBottom: 60 }}>
+            {error && (
+              <View style={styles.errorAlert}>
+                <AlertCircle size={18} color="#DC2626" />
+                <Text style={styles.errorAlertText}>{error}</Text>
+              </View>
+            )}
 
-            return (
-              <View key={idx} style={styles.itemRow}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemName}>{item.productName}</Text>
-                    <Text style={styles.itemMeta}>SKU: {item.productSku} | GST: {item.gstRate}%</Text>
-                  </View>
-                  <TouchableOpacity onPress={() => removeLineItem(idx)}>
-                    <Trash2 size={16} color="#EF4444" />
-                  </TouchableOpacity>
+            {/* BILL TO SECTION */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionCapsLabel}>BILL TO</Text>
+              <View style={styles.billToCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.customerNameTitle}>
+                    {selectedCustomer ? selectedCustomer.name : "Walk-in-Customer"}
+                  </Text>
+                  {selectedCustomer?.contact ? (
+                    <Text style={styles.customerContactSub}>{selectedCustomer.contact}</Text>
+                  ) : null}
                 </View>
-
-                <View style={styles.itemInputsRow}>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>Qty</Text>
-                    <TextInput
-                      style={styles.smallInput}
-                      keyboardType="numeric"
-                      value={String(item.quantity)}
-                      onChangeText={(val) => updateItemQty(idx, val)}
-                    />
-                  </View>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>Price (₹)</Text>
-                    <TextInput
-                      style={styles.smallInput}
-                      keyboardType="numeric"
-                      value={String(item.unitPrice)}
-                      onChangeText={(val) => updateItemPrice(idx, val)}
-                    />
-                  </View>
-                  <View style={styles.inputCol}>
-                    <Text style={styles.inputLabel}>Disc (₹)</Text>
-                    <TextInput
-                      style={styles.smallInput}
-                      keyboardType="numeric"
-                      value={String(item.discount)}
-                      onChangeText={(val) => updateItemDiscount(idx, val)}
-                    />
-                  </View>
-                </View>
-                <Text style={styles.itemTotalLine}>Total: ₹{itemTotal.toFixed(2)}</Text>
+                <TouchableOpacity
+                  style={styles.changeCustomerBtn}
+                  onPress={() => setCustomerModalOpen(true)}
+                >
+                  <Text style={styles.changeCustomerText}>Change</Text>
+                </TouchableOpacity>
               </View>
-            );
-          })}
-
-          {/* Notes */}
-          <Text style={styles.label}>Notes & Terms</Text>
-          <TextInput
-            style={[styles.input, { height: 60 }]}
-            multiline
-            placeholder="Standard quotation terms..."
-            value={notes}
-            onChangeText={setNotes}
-          />
-
-          {/* Totals Box */}
-          <View style={styles.totalsBox}>
-            <View style={styles.totalItem}>
-              <Text style={styles.totalText}>Subtotal (Net):</Text>
-              <Text style={styles.totalText}>₹{subtotal.toFixed(2)}</Text>
             </View>
-            {cgstTotal > 0 && (
-              <View style={styles.totalItem}>
-                <Text style={styles.totalText}>CGST:</Text>
-                <Text style={styles.totalText}>₹{cgstTotal.toFixed(2)}</Text>
-              </View>
-            )}
-            {sgstTotal > 0 && (
-              <View style={styles.totalItem}>
-                <Text style={styles.totalText}>SGST:</Text>
-                <Text style={styles.totalText}>₹{sgstTotal.toFixed(2)}</Text>
-              </View>
-            )}
-            {igstTotal > 0 && (
-              <View style={styles.totalItem}>
-                <Text style={styles.totalText}>IGST:</Text>
-                <Text style={styles.totalText}>₹{igstTotal.toFixed(2)}</Text>
-              </View>
-            )}
-            <View style={[styles.totalItem, { borderTopWidth: 1, borderColor: "#E2E8F0", paddingTop: 8, marginTop: 8 }]}>
-              <Text style={styles.grandTotalText}>Grand Total:</Text>
-              <Text style={styles.grandTotalText}>₹{grandTotal.toFixed(2)}</Text>
-            </View>
-          </View>
 
-          {/* Form Actions */}
-          <View style={styles.formActions}>
-            <TouchableOpacity onPress={() => setView("list")} style={styles.cancelBtn}>
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+            {/* BARCODE SCANNER ACTION BUTTON */}
+            <TouchableOpacity
+              style={styles.scanBarcodeCard}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  await requestPermission();
+                }
+                scanLockRef.current = false;
+                setCameraActive(true);
+                setScanModalOpen(true);
+              }}
+            >
+              <Camera size={18} color="#2563EB" style={{ marginRight: 8 }} />
+              <Text style={styles.scanBarcodeText}>Scan barcode to add item</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={handleSaveQuotation} disabled={actionLoading} style={styles.saveBtn}>
-              {actionLoading ? (
-                <ActivityIndicator color="white" size="small" />
+
+            {/* ITEMS SECTION */}
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionCapsLabel}>ITEMS</Text>
+
+              {lineItems.length === 0 ? (
+                <View style={styles.emptyItemsBox}>
+                  <Text style={styles.emptyItemsText}>No items added yet. Scan a barcode or add manually.</Text>
+                </View>
               ) : (
-                <Text style={styles.saveBtnText}>{view === "edit" ? "Update Quote" : "Save Draft"}</Text>
+                lineItems.map((item, idx) => {
+                  const lineTotal = item.quantity * item.unitPrice - item.discount;
+                  return (
+                    <View key={`${item.productId}-${idx}`} style={styles.itemCardDesign}>
+                      <View style={styles.itemCardTopRow}>
+                        <Text style={styles.itemCardName} numberOfLines={1}>
+                          {item.productName}
+                        </Text>
+                        <Text style={styles.itemCardUnitPrice}>
+                          ₹{item.unitPrice.toLocaleString("en-IN", { minimumFractionDigits: 0 })}
+                        </Text>
+                      </View>
+
+                      <View style={styles.itemCardBottomRow}>
+                        <View style={styles.itemCardQtyGroup}>
+                          <TouchableOpacity
+                            style={styles.qtyBtn}
+                            onPress={() => {
+                              if (item.quantity > 1) {
+                                updateLineItem(idx, { quantity: item.quantity - 1 });
+                              } else {
+                                removeLineItem(idx);
+                              }
+                            }}
+                          >
+                            <Minus size={12} color="#475569" />
+                          </TouchableOpacity>
+                          <Text style={styles.qtyText}>Qty {item.quantity}</Text>
+                          <TouchableOpacity
+                            style={styles.qtyBtn}
+                            onPress={() => updateLineItem(idx, { quantity: item.quantity + 1 })}
+                          >
+                            <Plus size={12} color="#475569" />
+                          </TouchableOpacity>
+                          <Text style={styles.gstText}> · GST {item.gstRate}%</Text>
+                        </View>
+
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                          <Text style={styles.itemCardLineTotal}>
+                            ₹{lineTotal.toLocaleString("en-IN", { minimumFractionDigits: 0 })}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => removeLineItem(idx)}
+                            style={{ marginLeft: 10, padding: 2 }}
+                          >
+                            <Trash2 size={16} color="#DC2626" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })
               )}
+
+              <TouchableOpacity
+                style={styles.addManualBtn}
+                onPress={() => setProductModalOpen(true)}
+              >
+                <Plus size={16} color="#0F172A" style={{ marginRight: 6 }} />
+                <Text style={styles.addManualBtnText}>+ Add item manually</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* DARK SUMMARY CARD */}
+            <View style={styles.darkSummaryCard}>
+              <View style={styles.darkSummaryRow}>
+                <Text style={styles.darkSummaryLabel}>Subtotal</Text>
+                <Text style={styles.darkSummaryValue}>
+                  ₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </Text>
+              </View>
+
+              {isIntraState ? (
+                <View style={styles.darkSummaryRow}>
+                  <Text style={styles.darkSummaryLabel}>CGST + SGST (18%)</Text>
+                  <Text style={styles.darkSummaryValue}>
+                    ₹{(cgst + sgst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.darkSummaryRow}>
+                  <Text style={styles.darkSummaryLabel}>IGST</Text>
+                  <Text style={styles.darkSummaryValue}>
+                    ₹{igst.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.darkSummaryDivider} />
+
+              <View style={styles.darkSummaryTotalRow}>
+                <Text style={styles.darkSummaryTotalLabel}>Total</Text>
+                <Text style={styles.darkSummaryTotalValue}>
+                  ₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                </Text>
+              </View>
+            </View>
+
+            {/* MAIN CTA BUTTON & SUBTEXT */}
+            <View style={styles.ctaContainer}>
+              <TouchableOpacity
+                style={[styles.finalizeCtaBtn, actionLoading && { opacity: 0.7 }]}
+                disabled={actionLoading}
+                onPress={handleSaveQuotation}
+              >
+                <Text style={styles.finalizeCtaText}>
+                  {actionLoading ? "Processing..." : "Finalize Quotation"}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.ctaSubtext}>Generates quotation · posts to system</Text>
+            </View>
+
+            {/* COLLAPSIBLE ADDITIONAL DETAILS (Dates, Place of Supply, Notes) */}
+            <TouchableOpacity
+              style={styles.advancedToggleHeader}
+              onPress={() => setShowAdvancedDetails(!showAdvancedDetails)}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <SlidersHorizontal size={14} color="#64748B" style={{ marginRight: 6 }} />
+                <Text style={styles.advancedToggleTitle}>Quotation Dates & Details</Text>
+              </View>
+              {showAdvancedDetails ? <ChevronUp size={16} color="#64748B" /> : <ChevronDown size={16} color="#64748B" />}
             </TouchableOpacity>
-          </View>
-        </ScrollView>
+
+            {showAdvancedDetails && (
+              <View style={styles.advancedFormBox}>
+                <Text style={styles.formLabel}>Place of Supply (State)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={placeOfSupply}
+                  onChangeText={setPlaceOfSupply}
+                  placeholder="e.g. Maharashtra"
+                />
+
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.formLabel}>Quotation Date</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      value={quotationDate}
+                      onChangeText={setQuotationDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.formLabel}>Expiry Date</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      value={expiryDate}
+                      onChangeText={setExpiryDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                  </View>
+                </View>
+
+                <Text style={styles.formLabel}>Notes & Terms</Text>
+                <TextInput
+                  style={[styles.formInput, { height: 60 }]}
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Standard quotation terms..."
+                  multiline
+                />
+              </View>
+            )}
+          </ScrollView>
+        </View>
       )}
 
-      {/* ── DETAIL VIEW ────────────────────────────────────────────────── */}
+      {/* DETAIL VIEW */}
       {view === "detail" && selectedQuotation && (
         <ScrollView style={styles.detailContainer}>
+          <TouchableOpacity onPress={() => { setView("list"); setInvoicePreview(null); }} style={styles.backLink}>
+            <Text style={styles.backLinkText}>← Back to Quotations</Text>
+          </TouchableOpacity>
+
           <View style={styles.detailCard}>
             <View style={styles.cardHeader}>
               <Text style={styles.detailQNumber}>{selectedQuotation.quotationNumber}</Text>
@@ -861,7 +1058,7 @@ export function QuotationsScreen({
 
             {/* Items */}
             <Text style={styles.detailTitle}>Line Items</Text>
-            {selectedQuotation.items.map((item, index) => (
+            {selectedQuotation.items.map((item) => (
               <View key={item.id} style={styles.detailItemRow}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                   <Text style={styles.detailItemName}>{item.productName}</Text>
@@ -931,57 +1128,206 @@ export function QuotationsScreen({
         </ScrollView>
       )}
 
-      {/* ── PRODUCT LOOKUP MODAL ─────────────────────────────────────── */}
+      {/* Barcode Scanner Modal (Identical implementation as Product & Invoice modules) */}
+      <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
+        <View style={styles.scannerFullScreen}>
+          <View style={styles.scannerHeader}>
+            <View style={styles.scannerTitleRow}>
+              <Scan color="#2563EB" size={20} style={{ marginRight: 6 }} />
+              <Text style={styles.scannerTitle}>Scan Product Barcode</Text>
+            </View>
+            <TouchableOpacity onPress={() => { setScanModalOpen(false); setCameraActive(false); scanLockRef.current = false; }}>
+              <X color="#64748B" size={22} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.scannerSubtext}>
+            Point your camera at the barcode on the product packaging (e.g. Bourbon biscuit, Lays packet).
+          </Text>
+
+          {cameraActive ? (
+            <View style={styles.cameraContainer}>
+              {permission?.granted ? (
+                <>
+                  <CameraView
+                    style={styles.cameraView}
+                    facing="back"
+                    barcodeScannerSettings={{
+                      barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "code93", "itf14", "codabar", "qr"],
+                    }}
+                    onBarcodeScanned={(result) => {
+                      if (scanLockRef.current) return;
+                      scanLockRef.current = true;
+                      handleBarcodeScanned(result.data);
+                    }}
+                  />
+                  <View style={styles.reticleOverlay}>
+                    <View style={styles.viewfinderFrame}>
+                      <View style={[styles.reticleCorner, styles.cornerTL]} />
+                      <View style={[styles.reticleCorner, styles.cornerTR]} />
+                      <View style={[styles.reticleCorner, styles.cornerBL]} />
+                      <View style={[styles.reticleCorner, styles.cornerBR]} />
+                      <View style={styles.laserBeam} />
+                    </View>
+                    <Text style={styles.viewfinderHint}>Align barcode within the frame</Text>
+                  </View>
+                </>
+              ) : (
+                <View style={styles.permissionBox}>
+                  <Camera color="#64748B" size={40} />
+                  <Text style={styles.permissionText}>Camera permission is required to scan barcodes</Text>
+                  <TouchableOpacity style={styles.grantBtn} onPress={requestPermission}>
+                    <Text style={styles.grantBtnText}>Grant Camera Access</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.openCameraBtn}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  await requestPermission();
+                }
+                scanLockRef.current = false;
+                setCameraActive(true);
+              }}
+            >
+              <Camera color="white" size={22} style={{ marginRight: 8 }} />
+              <Text style={styles.openCameraBtnText}>Open Camera Scanner</Text>
+            </TouchableOpacity>
+          )}
+
+          <Text style={styles.orDivider}>— OR ENTER MANUALLY —</Text>
+          <View style={styles.scanInputContainer}>
+            <TextInput
+              style={styles.scanCodeInput}
+              placeholder="Type barcode number..."
+              value={scannedCode}
+              onChangeText={setScannedCode}
+              keyboardType="numeric"
+            />
+            <TouchableOpacity
+              style={[styles.applyBtn, !scannedCode.trim() && { opacity: 0.5 }]}
+              disabled={!scannedCode.trim()}
+              onPress={() => {
+                if (scannedCode.trim()) {
+                  handleBarcodeScanned(scannedCode.trim());
+                }
+              }}
+            >
+              <Check color="white" size={16} style={{ marginRight: 4 }} />
+              <Text style={styles.applyBtnText}>Apply</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Product Lookup Modal */}
       <Modal visible={productModalOpen} animationType="slide" transparent>
-        <SafeAreaView style={styles.modalBg}>
+        <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Search Products</Text>
               <TouchableOpacity onPress={() => setProductModalOpen(false)}>
-                <X color="#475569" size={24} />
+                <X size={20} color="#1E293B" />
               </TouchableOpacity>
             </View>
 
-            <View style={[styles.searchBar, { marginHorizontal: 0, marginBottom: 12 }]}>
-              <Search color="#94A3B8" size={18} />
+            <View style={styles.modalSearchBox}>
               <TextInput
-                style={styles.searchInput}
-                placeholder="Product name or SKU..."
+                style={styles.modalSearchInput}
+                placeholder="Product name, sku, or code..."
                 value={productSearch}
                 onChangeText={setProductSearch}
-                onSubmitEditing={handleProductSearch}
               />
+              <TouchableOpacity onPress={() => handleProductSearch()} style={styles.modalSearchBtn}>
+                <Text style={{ color: "#FFF", fontSize: 13, fontWeight: "600" }}>Search</Text>
+              </TouchableOpacity>
             </View>
 
-            <TouchableOpacity onPress={handleProductSearch} style={styles.modalSearchBtn}>
-              <Text style={styles.modalSearchBtnText}>Search</Text>
-            </TouchableOpacity>
-
             {lookupLoading ? (
-              <ActivityIndicator style={{ marginTop: 20 }} color="#2563EB" />
+              <ActivityIndicator size="small" color="#2563EB" style={{ marginTop: 20 }} />
             ) : (
               <FlatList
                 data={foundProducts}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(p) => p.id}
                 renderItem={({ item }) => (
-                  <TouchableOpacity onPress={() => addProductToLineItems(item)} style={styles.foundItemRow}>
+                  <TouchableOpacity
+                    onPress={() => addProductToLineItems(item)}
+                    style={styles.productLookupRow}
+                  >
                     <View>
-                      <Text style={styles.foundItemName}>{item.name}</Text>
-                      <Text style={styles.foundItemMeta}>SKU: {item.sku} | GST: {item.gstRate}%</Text>
+                      <Text style={styles.productLookupName}>{item.name}</Text>
+                      <Text style={styles.productLookupSku}>SKU: {item.sku} | Price: ₹{item.sellingPrice}</Text>
                     </View>
-                    <Plus color="#2563EB" size={20} />
+                    <Plus size={18} color="#2563EB" />
                   </TouchableOpacity>
                 )}
-                ListEmptyComponent={
-                  <View style={{ alignItems: "center", marginTop: 40 }}>
-                    <Text style={{ color: "#64748B" }}>No products loaded. Search above.</Text>
-                  </View>
-                }
               />
             )}
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
+
+      {/* Customer Selection Modal Dropdown */}
+      <Modal visible={customerModalOpen} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Customer</Text>
+              <TouchableOpacity onPress={() => setCustomerModalOpen(false)}>
+                <X size={20} color="#1E293B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalSearchBox}>
+              <TextInput
+                style={styles.modalSearchInput}
+                placeholder="Search customer by name or contact..."
+                value={customerSearch}
+                onChangeText={setCustomerSearch}
+              />
+            </View>
+
+            <FlatList
+              data={customers.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
+                  (c.contact && c.contact.toLowerCase().includes(customerSearch.toLowerCase()))
+              )}
+              keyExtractor={(c) => c.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={[
+                    styles.customerDropdownItem,
+                    selectedCustomerId === item.id && styles.customerDropdownItemActive,
+                  ]}
+                  onPress={() => {
+                    handleCustomerChange(item.id);
+                    setCustomerModalOpen(false);
+                    setCustomerSearch("");
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.customerDropdownName,
+                        selectedCustomerId === item.id && styles.customerDropdownNameActive,
+                      ]}
+                    >
+                      {item.name}
+                    </Text>
+                    {item.contact && <Text style={styles.customerDropdownSub}>{item.contact}</Text>}
+                  </View>
+                  {selectedCustomerId === item.id && <Check size={18} color="#2563EB" />}
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
+
       {selectedQuotation && (
         <ShareModal
           isOpen={shareModalOpen}
@@ -1002,43 +1348,69 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8FAFC",
   },
   header: {
-    height: 56,
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderColor: "#E2E8F0",
-    backgroundColor: "white",
+    backgroundColor: "#FFF",
+  },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   menuBtn: {
-    padding: 4,
-  },
-  backLink: {
-    color: "#2563EB",
-    fontWeight: "600",
-    fontSize: 14,
+    marginRight: 10,
   },
   headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "700",
     color: "#1E293B",
-    marginRight: 24, // balance back button offset
   },
   createBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#2563EB",
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  createBtnText: {
+    color: "#FFF",
+    fontWeight: "600",
+    marginLeft: 4,
+    fontSize: 12,
+  },
+  formHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "#FFF",
+    borderBottomWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  backBtn: {
+    padding: 4,
+  },
+  formHeaderTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  headerSaveText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#2563EB",
   },
   searchBar: {
     height: 40,
     backgroundColor: "white",
     borderWidth: 1,
-    borderColor: "#CBD5E1",
+    borderColor: "#E2E8F0",
     borderRadius: 8,
     marginHorizontal: 16,
     marginVertical: 12,
@@ -1063,7 +1435,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "white",
     borderWidth: 1,
-    borderColor: "#CBD5E1",
+    borderColor: "#E2E8F0",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
@@ -1088,10 +1460,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    ...Platform.select({
-      ios: { shadowColor: "black", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2 },
-      android: { elevation: 2 },
-    }),
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
   cardHeader: {
     flexDirection: "row",
@@ -1100,14 +1473,14 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#1E293B",
+    color: "#0F172A",
   },
   statusChip: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
   statusText: {
     fontSize: 10,
@@ -1115,7 +1488,6 @@ const styles = StyleSheet.create({
   },
   cardCust: {
     fontSize: 13,
-    fontWeight: "500",
     color: "#475569",
     marginBottom: 4,
   },
@@ -1129,19 +1501,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     borderTopWidth: 1,
-    borderColor: "#F1F5F9",
+    borderTopColor: "#F1F5F9",
     paddingTop: 8,
   },
   cardTotal: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#1E293B",
+    color: "#0F172A",
   },
   emptyContainer: {
     alignItems: "center",
-    marginTop: 60,
+    justifyContent: "center",
+    paddingVertical: 60,
   },
   emptyText: {
+    marginTop: 12,
     color: "#64748B",
     fontSize: 14,
   },
@@ -1149,199 +1523,295 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
-  errorAlert: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 10,
-    backgroundColor: "#FEF2F2",
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
+  sectionBlock: {
     marginBottom: 16,
   },
-  errorAlertText: {
+  sectionCapsLabel: {
     fontSize: 12,
-    color: "#B91C1C",
+    fontWeight: "800",
+    color: "#94A3B8",
+    letterSpacing: 0.8,
+    marginBottom: 8,
+  },
+  billToCard: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  customerNameTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  customerContactSub: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  changeCustomerBtn: {
+    paddingLeft: 12,
+  },
+  changeCustomerText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  scanBarcodeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F0F6FF",
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#3B82F6",
+    borderRadius: 12,
+    paddingVertical: 14,
+    marginBottom: 20,
+  },
+  scanBarcodeText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  emptyItemsBox: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 20,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  emptyItemsText: {
+    fontSize: 13,
+    color: "#94A3B8",
+  },
+  itemCardDesign: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+  },
+  itemCardTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  itemCardName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+    flex: 1,
+    marginRight: 8,
+  },
+  itemCardUnitPrice: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  itemCardBottomRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  itemCardQtyGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  qtyBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+  },
+  qtyText: {
+    fontSize: 12,
+    color: "#64748B",
+    marginHorizontal: 6,
+    fontWeight: "600",
+  },
+  gstText: {
+    fontSize: 12,
+    color: "#94A3B8",
     fontWeight: "500",
   },
-  label: {
+  itemCardLineTotal: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  addManualBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  addManualBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  darkSummaryCard: {
+    backgroundColor: "#0F172A",
+    borderRadius: 16,
+    padding: 18,
+    marginVertical: 16,
+  },
+  darkSummaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  darkSummaryLabel: {
+    fontSize: 13,
+    color: "#94A3B8",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryValue: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryDivider: {
+    height: 1,
+    backgroundColor: "#1E293B",
+    marginVertical: 8,
+  },
+  darkSummaryTotalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  darkSummaryTotalLabel: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  darkSummaryTotalValue: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#FFF",
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+  },
+  ctaContainer: {
+    marginBottom: 16,
+  },
+  finalizeCtaBtn: {
+    backgroundColor: "#2563EB",
+    borderRadius: 12,
+    height: 50,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  finalizeCtaText: {
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+  ctaSubtext: {
+    textAlign: "center",
+    fontSize: 11,
+    color: "#64748B",
+    marginTop: 8,
+  },
+  advancedToggleHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderColor: "#E2E8F0",
+    marginTop: 8,
+  },
+  advancedToggleTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  advancedFormBox: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  formLabel: {
     fontSize: 12,
     fontWeight: "600",
     color: "#475569",
     marginBottom: 4,
   },
-  input: {
-    height: 40,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    color: "#1E293B",
-    marginBottom: 12,
-  },
-  selectWrapper: {
-    marginBottom: 12,
-  },
-  quickCustBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "white",
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    marginRight: 6,
-  },
-  quickCustBtnActive: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#2563EB",
-  },
-  quickCustText: {
-    fontSize: 11,
-    color: "#475569",
-  },
-  formProductHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1E293B",
-  },
-  addProductBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  addProductBtnText: {
-    fontSize: 12,
-    color: "#2563EB",
-    fontWeight: "600",
-  },
-  itemRow: {
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 8,
-  },
-  itemName: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#1E293B",
-  },
-  itemMeta: {
-    fontSize: 11,
-    color: "#64748B",
-  },
-  itemInputsRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
-  },
-  inputCol: {
-    flex: 1,
-  },
-  inputLabel: {
-    fontSize: 10,
-    color: "#94A3B8",
-    marginBottom: 2,
-  },
-  smallInput: {
-    height: 32,
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 0,
-    fontSize: 12,
-    color: "#1E293B",
-    textAlign: "center",
-  },
-  itemTotalLine: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#1E293B",
-    textAlign: "right",
-    marginTop: 6,
-  },
-  totalsBox: {
+  formInput: {
     backgroundColor: "#F8FAFC",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 6,
-    padding: 12,
-    marginVertical: 16,
-  },
-  totalItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 4,
-  },
-  totalText: {
-    fontSize: 12,
-    color: "#475569",
-  },
-  grandTotalText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1E293B",
-  },
-  formActions: {
-    flexDirection: "row",
-    gap: 12,
-    marginBottom: 40,
-  },
-  cancelBtn: {
-    flex: 1,
-    height: 40,
-    backgroundColor: "white",
-    borderWidth: 1,
     borderColor: "#CBD5E1",
     borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
+    height: 38,
+    paddingHorizontal: 10,
+    marginBottom: 10,
+    fontSize: 13,
+    color: "#334155",
   },
-  cancelBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#475569",
-  },
-  saveBtn: {
-    flex: 2,
-    height: 40,
-    backgroundColor: "#2563EB",
+  errorAlert: {
+    backgroundColor: "#FEE2E2",
+    padding: 10,
     borderRadius: 6,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    marginBottom: 14,
   },
-  saveBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "white",
+  errorAlertText: {
+    color: "#DC2626",
+    fontSize: 12,
+    marginLeft: 6,
+    flex: 1,
   },
   detailContainer: {
     flex: 1,
     padding: 16,
   },
+  backLink: {
+    marginBottom: 12,
+  },
+  backLinkText: {
+    color: "#2563EB",
+    fontWeight: "600",
+    fontSize: 13,
+  },
   detailCard: {
-    backgroundColor: "white",
-    borderRadius: 8,
+    backgroundColor: "#FFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
+    borderRadius: 12,
     padding: 16,
   },
   detailQNumber: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
-    color: "#1E293B",
+    color: "#0F172A",
   },
   detailDate: {
     fontSize: 12,
@@ -1350,68 +1820,66 @@ const styles = StyleSheet.create({
   },
   quickActionsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginTop: 12,
-    flexWrap: "wrap",
   },
   actionBtnPrimary: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
     backgroundColor: "#2563EB",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 4,
+    borderRadius: 6,
+    gap: 4,
   },
   actionBtnSuccess: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
     backgroundColor: "#059669",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 4,
+    borderRadius: 6,
+    gap: 4,
   },
   actionBtnDanger: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
     backgroundColor: "#DC2626",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 4,
-  },
-  actionBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "white",
+    borderRadius: 6,
+    gap: 4,
   },
   actionBtnSecondary: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
+    backgroundColor: "#F1F5F9",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 4,
+    borderRadius: 6,
+    gap: 4,
+  },
+  actionBtnText: {
+    color: "#FFF",
+    fontWeight: "600",
+    fontSize: 12,
   },
   actionBtnSecondaryText: {
-    fontSize: 12,
-    fontWeight: "600",
     color: "#475569",
+    fontWeight: "600",
+    fontSize: 12,
   },
   divider: {
     height: 1,
     backgroundColor: "#E2E8F0",
-    marginVertical: 16,
+    marginVertical: 12,
   },
   detailTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#1E293B",
-    marginBottom: 8,
+    color: "#0F172A",
+    marginBottom: 6,
   },
   detailBody: {
     fontSize: 12,
@@ -1419,109 +1887,115 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   detailItemRow: {
-    borderBottomWidth: 1,
-    borderColor: "#F1F5F9",
-    paddingVertical: 8,
+    marginBottom: 8,
   },
   detailItemName: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
-    color: "#1E293B",
+    color: "#0F172A",
   },
   detailItemPrice: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#1E293B",
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#0F172A",
   },
   detailItemMeta: {
-    fontSize: 10,
+    fontSize: 11,
     color: "#64748B",
-    marginTop: 2,
   },
   detailTotals: {
-    marginTop: 8,
+    marginTop: 4,
   },
   detailTotalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
   },
+  grandTotalText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
   successCard: {
     backgroundColor: "#F0FDF4",
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: "#BBF7D0",
-    borderRadius: 8,
+    borderRadius: 12,
     padding: 16,
     marginTop: 16,
-    marginBottom: 40,
   },
   successCardHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 10,
+    marginBottom: 6,
   },
   successCardTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#166534",
+    color: "#15803D",
   },
   successCardDesc: {
     fontSize: 12,
-    color: "#1E3A1E",
-    marginBottom: 16,
+    color: "#166534",
     lineHeight: 18,
+    marginBottom: 12,
   },
   successBtn: {
-    backgroundColor: "#2563EB",
-    height: 40,
-    borderRadius: 6,
+    backgroundColor: "#16A34A",
+    paddingVertical: 10,
+    borderRadius: 8,
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    alignSelf: "flex-start",
   },
   successBtnText: {
-    color: "white",
+    color: "#FFF",
+    fontWeight: "700",
     fontSize: 13,
-    fontWeight: "600",
   },
-  modalBg: {
+  modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: "rgba(15, 23, 42, 0.5)",
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "white",
+    backgroundColor: "#FFF",
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 16,
-    maxHeight: "80%",
+    height: "70%",
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 16,
   },
   modalTitle: {
     fontSize: 15,
     fontWeight: "700",
     color: "#1E293B",
   },
-  modalSearchBtn: {
-    height: 36,
-    backgroundColor: "#475569",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 6,
+  modalSearchBox: {
+    flexDirection: "row",
     marginBottom: 12,
   },
-  modalSearchBtnText: {
-    color: "white",
+  modalSearchInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 6,
+    height: 38,
+    paddingHorizontal: 10,
     fontSize: 13,
-    fontWeight: "600",
+    marginRight: 8,
   },
-  foundItemRow: {
+  modalSearchBtn: {
+    backgroundColor: "#2563EB",
+    height: 38,
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    borderRadius: 6,
+  },
+  productLookupRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -1529,13 +2003,193 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: "#F1F5F9",
   },
-  foundItemName: {
-    fontSize: 12,
+  productLookupName: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  productLookupSku: {
+    fontSize: 11,
+    color: "#64748B",
+  },
+  customerDropdownItem: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+    borderRadius: 6,
+  },
+  customerDropdownItemActive: {
+    backgroundColor: "#EFF6FF",
+  },
+  customerDropdownName: {
+    fontSize: 13,
     fontWeight: "600",
     color: "#1E293B",
   },
-  foundItemMeta: {
-    fontSize: 10,
+  customerDropdownNameActive: {
+    color: "#2563EB",
+  },
+  customerDropdownSub: {
+    fontSize: 11,
     color: "#64748B",
+    marginTop: 2,
+  },
+  scannerFullScreen: {
+    flex: 1,
+    backgroundColor: "white",
+    padding: 16,
+    paddingTop: 50,
+  },
+  scannerHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  scannerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  scannerTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  scannerSubtext: {
+    fontSize: 12,
+    color: "#64748B",
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  cameraContainer: {
+    height: 280,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 16,
+    backgroundColor: "#0F172A",
+  },
+  cameraView: {
+    flex: 1,
+  },
+  reticleOverlay: {
+    ...(StyleSheet.absoluteFill as object),
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  viewfinderFrame: {
+    width: 240,
+    height: 120,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    position: "relative",
+  },
+  reticleCorner: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    borderColor: "#2563EB",
+  },
+  cornerTL: { top: -2, left: -2, borderTopWidth: 3, borderLeftWidth: 3 },
+  cornerTR: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
+  cornerBL: { bottom: -2, left: -2, borderBottomWidth: 3, borderLeftWidth: 3 },
+  cornerBR: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
+  laserBeam: {
+    width: "85%",
+    height: 2,
+    backgroundColor: "#EF4444",
+    shadowColor: "#EF4444",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+  },
+  viewfinderHint: {
+    color: "rgba(255, 255, 255, 0.7)",
+    fontSize: 11,
+    marginTop: 12,
+    fontWeight: "600",
+  },
+  permissionBox: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 12,
+  },
+  permissionText: {
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  grantBtn: {
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  grantBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  openCameraBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0F172A",
+    height: 56,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  openCameraBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  orDivider: {
+    textAlign: "center",
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1,
+    marginBottom: 12,
+  },
+  scanInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
+    gap: 8,
+  },
+  scanCodeInput: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+  },
+  applyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2563EB",
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  applyBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 13,
   },
 });

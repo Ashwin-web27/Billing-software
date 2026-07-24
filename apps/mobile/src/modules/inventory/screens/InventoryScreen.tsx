@@ -299,7 +299,7 @@ export function InventoryScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
             data={stockItems}
             keyExtractor={(item) => item.productId}
             renderItem={({ item }) => {
-              const isLow = item.reorderLevel > 0 && item.currentStock <= item.reorderLevel;
+              const isLow = item.currentStock <= item.reorderLevel;
               return (
                 <View style={styles.card}>
                   <View style={styles.cardMain}>

@@ -1,23 +1,102 @@
 import axios from "axios";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 import { useAuthStore, type Session } from "./store";
 
-const BASE_URL = Platform.select({
-  android: "http://192.168.1.7:8000",
-  default: "http://localhost:8000",
-});
+export const getApiBaseUrl = (): string => {
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+  const debuggerHost = Constants.expoConfig?.hostUri || (Constants as any).manifest?.debuggerHost;
+  if (debuggerHost) {
+    const hostIp = debuggerHost.split(":")[0];
+    if (hostIp) {
+      return `http://${hostIp}:8000`;
+    }
+  }
+  return Platform.select({
+    android: "http://10.0.2.2:8000",
+    default: "http://localhost:8000",
+  })!;
+};
+
+export const BASE_URL = getApiBaseUrl();
 
 const client = axios.create({
   baseURL: BASE_URL,
+  timeout: 15000,
 });
 
-// Auto log out on token expiry (401 Unauthorized)
+export async function refreshAccessToken(refreshToken: string): Promise<string> {
+  const res = await axios.post<{ accessToken: string }>(`${BASE_URL}/auth/refresh`, {
+    refreshToken,
+  });
+  return res.data.accessToken;
+}
+
+let isRefreshing = false;
+let failedQueue: Array<{
+  resolve: (token: string) => void;
+  reject: (err: any) => void;
+}> = [];
+
+const processQueue = (error: any, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else if (token) {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+// Automatic silent token refresh on 401 Unauthorized
 client.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      useAuthStore.getState().clearSession();
+  async (error) => {
+    const originalRequest = error.config;
+
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+      const url = originalRequest.url || "";
+      if (url.includes("/auth/login") || url.includes("/auth/refresh") || url.includes("/auth/verify-email")) {
+        return Promise.reject(error);
+      }
+
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return client(originalRequest);
+          })
+          .catch((err) => Promise.reject(err));
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      const session = useAuthStore.getState().session;
+      if (session?.refreshToken) {
+        try {
+          const newAccessToken = await refreshAccessToken(session.refreshToken);
+          useAuthStore.getState().updateAccessToken(newAccessToken);
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+          processQueue(null, newAccessToken);
+          return client(originalRequest);
+        } catch (refreshErr) {
+          processQueue(refreshErr, null);
+          useAuthStore.getState().clearSession();
+          return Promise.reject(refreshErr);
+        } finally {
+          isRefreshing = false;
+        }
+      } else {
+        useAuthStore.getState().clearSession();
+      }
     }
+
     return Promise.reject(error);
   }
 );
@@ -256,6 +335,7 @@ export interface Product {
   reorderLevel: number;
   unitOfMeasure: string;
   openingStock: number;
+  productType?: string;
 }
 
 export interface ProductListResponse {
@@ -269,6 +349,36 @@ export async function listProducts(page: number, limit: number, search?: string)
   params.append("limit", String(limit));
   if (search) params.append("search", search);
   return (await client.get<ProductListResponse>(`/products?${params.toString()}`, headers())).data;
+}
+
+// ── Production Batches ───────────────────────────────────────────────
+export interface ProductionInput {
+  productId: string;
+  productName: string;
+  quantityConsumed: number;
+}
+
+export interface ProductionBatch {
+  id: string;
+  finishedProductId: string;
+  finishedProductName: string;
+  quantityProduced: number;
+  notes: string | null;
+  createdAt: string;
+  inputs: ProductionInput[];
+}
+
+export async function listProductionBatches(): Promise<ProductionBatch[]> {
+  return (await client.get<ProductionBatch[]>("/production-batches", headers())).data;
+}
+
+export async function createProductionBatch(payload: {
+  finishedProductId: string;
+  quantityProduced: number;
+  notes?: string | null;
+  inputs: { productId: string; quantityConsumed: number }[];
+}): Promise<ProductionBatch> {
+  return (await client.post<ProductionBatch>("/production-batches", payload, headers())).data;
 }
 
 export async function createProduct(payload: Omit<Product, "id" | "companyId">): Promise<Product> {
@@ -764,6 +874,7 @@ export interface Invoice {
   sgst: number;
   igst: number;
   totalAmount: number;
+  outstandingAmount?: number;
   notes: string | null;
   items: InvoiceItem[];
   createdAt: string;
@@ -1473,6 +1584,165 @@ export async function downloadGstFile(
   });
   return response.data;
 }
+
+// ── EXPENSE APIS (MOBILE) ────────────────────────────────────────────
+export interface ExpenseCategory {
+  id: string;
+  company_id: string;
+  name: string;
+  description: string | null;
+  is_system: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Expense {
+  id: string;
+  company_id: string;
+  category_id: string;
+  category_name: string | null;
+  vendor_id: string | null;
+  vendor_name: string | null;
+  expense_number: string;
+  expense_date: string;
+  amount: number;
+  payment_method: string;
+  notes: string | null;
+  receipt_url: string | null;
+  status: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface PaginatedExpenseResponse {
+  items: Expense[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export async function listExpenseCategories(): Promise<ExpenseCategory[]> {
+  const res = await client.get<ExpenseCategory[]>("/expense-categories", headers());
+  return res.data;
+}
+
+export async function createExpenseCategory(name: string, description?: string): Promise<ExpenseCategory> {
+  const res = await client.post<ExpenseCategory>("/expense-categories", { name, description }, headers());
+  return res.data;
+}
+
+export async function updateExpenseCategory(id: string, name?: string, description?: string): Promise<ExpenseCategory> {
+  const res = await client.put<ExpenseCategory>(`/expense-categories/${id}`, { name, description }, headers());
+  return res.data;
+}
+
+export async function deleteExpenseCategory(id: string): Promise<void> {
+  await client.delete(`/expense-categories/${id}`, headers());
+}
+
+export interface ListExpensesParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  categoryId?: string;
+  vendorId?: string;
+  paymentMethod?: string;
+  startDate?: string;
+  endDate?: string;
+  status?: string;
+  includeDeleted?: boolean;
+}
+
+export async function listExpenses(params: ListExpensesParams = {}): Promise<PaginatedExpenseResponse> {
+  const query = new URLSearchParams();
+  if (params.page) query.append("page", String(params.page));
+  if (params.limit) query.append("limit", String(params.limit));
+  if (params.search) query.append("search", params.search);
+  if (params.categoryId) query.append("category_id", params.categoryId);
+  if (params.vendorId) query.append("vendor_id", params.vendorId);
+  if (params.paymentMethod) query.append("payment_method", params.paymentMethod);
+  if (params.startDate) query.append("start_date", params.startDate);
+  if (params.endDate) query.append("end_date", params.endDate);
+  if (params.status) query.append("status", params.status);
+  if (params.includeDeleted) query.append("include_deleted", "true");
+
+  const res = await client.get<PaginatedExpenseResponse>(`/expenses?${query.toString()}`, headers());
+  return res.data;
+}
+
+export async function createExpense(payload: {
+  category_id: string;
+  vendor_id?: string;
+  expense_date: string;
+  amount: number;
+  payment_method: string;
+  notes?: string;
+  receipt_url?: string;
+}): Promise<Expense> {
+  const res = await client.post<Expense>("/expenses", payload, headers());
+  return res.data;
+}
+
+export async function updateExpense(id: string, payload: {
+  category_id?: string;
+  vendor_id?: string;
+  expense_date?: string;
+  amount?: number;
+  payment_method?: string;
+  notes?: string;
+  receipt_url?: string;
+}): Promise<Expense> {
+  const res = await client.put<Expense>(`/expenses/${id}`, payload, headers());
+  return res.data;
+}
+
+export async function deleteExpense(id: string): Promise<Expense> {
+  const res = await client.delete<Expense>(`/expenses/${id}`, headers());
+  return res.data;
+}
+
+export async function restoreExpense(id: string): Promise<Expense> {
+  const res = await client.post<Expense>(`/expenses/${id}/restore`, {}, headers());
+  return res.data;
+}
+
+export async function uploadExpenseReceiptMobile(
+  id: string,
+  fileUri: string,
+  fileName: string,
+  fileType: string
+): Promise<{ receipt_url: string; message: string }> {
+  const formData = new FormData();
+  formData.append("file", {
+    uri: fileUri,
+    name: fileName || "receipt.jpg",
+    type: fileType || "image/jpeg",
+  } as any);
+
+  const authHeaders = headers().headers;
+  const res = await client.post<{ receipt_url: string; message: string }>(
+    `/expenses/${id}/receipt`,
+    formData,
+    {
+      headers: {
+        ...authHeaders,
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+  return res.data;
+}
+
+export async function deleteExpenseReceipt(id: string): Promise<void> {
+  await client.delete(`/expenses/${id}/receipt`, headers());
+}
+
+
 
 
 

@@ -79,6 +79,10 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<LineItemInput[]>([]);
 
+  // Vendor Modal States
+  const [vendorModalOpen, setVendorModalOpen] = useState(false);
+  const [vendorSearch, setVendorSearch] = useState("");
+
   // Product Lookup States
   const [productSearch, setProductSearch] = useState("");
   const [foundProducts, setFoundProducts] = useState<Product[]>([]);
@@ -145,7 +149,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
       setVendors(vRes.data);
       const cRes = await getCompanyProfile();
       setCompanyState(cRes.state);
-    } catch {}
+    } catch { }
   };
 
   const openEditForm = async (po: PurchaseOrder) => {
@@ -225,11 +229,11 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
   };
 
   // Product Lookup
-  const searchForProducts = async () => {
-    if (!productSearch.trim()) return;
+  const searchForProducts = async (customQuery?: string) => {
+    const query = customQuery !== undefined ? customQuery : productSearch;
     setLookupLoading(true);
     try {
-      const res = await listProducts(1, 20, productSearch);
+      const res = await listProducts(1, 100, query.trim() || undefined);
       setFoundProducts(res.data);
     } catch {
       Alert.alert("Error", "Failed to query products");
@@ -237,6 +241,12 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
       setLookupLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (productModalOpen) {
+      searchForProducts("");
+    }
+  }, [productModalOpen]);
 
   const addProductToItems = (p: Product) => {
     if (lineItems.some((i) => i.productId === p.id)) {
@@ -265,16 +275,16 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
   };
 
   const updateItemQty = (productId: string, val: string) => {
-    const num = parseFloat(val) || 0;
+    const clean = val.replace(/[^0-9.]/g, "");
     setLineItems((prev) =>
-      prev.map((i) => (i.productId === productId ? { ...i, quantity: num } : i))
+      prev.map((i) => (i.productId === productId ? { ...i, quantity: clean === "" ? 0 : parseFloat(clean) } : i))
     );
   };
 
   const updateItemPrice = (productId: string, val: string) => {
-    const num = parseFloat(val) || 0;
+    const clean = val.replace(/[^0-9.]/g, "");
     setLineItems((prev) =>
-      prev.map((i) => (i.productId === productId ? { ...i, unitPrice: num } : i))
+      prev.map((i) => (i.productId === productId ? { ...i, unitPrice: clean === "" ? 0 : parseFloat(clean) } : i))
     );
   };
 
@@ -788,27 +798,15 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
           {/* Vendor Picker */}
           <View style={styles.section}>
             <Text style={styles.label}>Select Vendor</Text>
-            <View style={styles.pickerContainer}>
-              {vendors.map((v) => (
-                <TouchableOpacity
-                  key={v.id}
-                  onPress={() => handleSelectVendor(v.id)}
-                  style={[
-                    styles.pickerItem,
-                    selectedVendorId === v.id && styles.pickerItemActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.pickerItemText,
-                      selectedVendorId === v.id && styles.pickerItemTextActive,
-                    ]}
-                  >
-                    {v.name} ({v.state})
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <TouchableOpacity
+              onPress={() => setVendorModalOpen(true)}
+              style={styles.customerSelector}
+            >
+              <Text style={{ fontSize: 14, color: selectedVendor ? "#1E293B" : "#94A3B8", fontWeight: selectedVendor ? "600" : "400" }}>
+                {selectedVendor ? `${selectedVendor.name} (${selectedVendor.state})` : "-- Tap to select Vendor --"}
+              </Text>
+              <Search size={16} color="#64748B" />
+            </TouchableOpacity>
           </View>
 
           {/* Notes */}
@@ -912,6 +910,55 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
           </View>
         </ScrollView>
 
+        {/* Vendor Search Modal */}
+        <Modal visible={vendorModalOpen} animationType="slide">
+          <SafeAreaView style={styles.container}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Vendor ({vendors.length} Available)</Text>
+              <TouchableOpacity onPress={() => setVendorModalOpen(false)}>
+                <X color="#334155" size={24} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalSearchRow}>
+              <TextInput
+                style={styles.modalSearchInput}
+                placeholder="Search vendor name, GSTIN, or contact..."
+                value={vendorSearch}
+                onChangeText={setVendorSearch}
+              />
+            </View>
+
+            <FlatList
+              data={vendors.filter(
+                (v) =>
+                  v.name.toLowerCase().includes(vendorSearch.toLowerCase()) ||
+                  (v.gstin && v.gstin.toLowerCase().includes(vendorSearch.toLowerCase())) ||
+                  (v.contact && v.contact.includes(vendorSearch))
+              )}
+              keyExtractor={(v) => v.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  onPress={() => {
+                    handleSelectVendor(item.id);
+                    setVendorModalOpen(false);
+                    setVendorSearch("");
+                  }}
+                  style={styles.productSearchResult}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: "700", color: "#1E293B" }}>{item.name}</Text>
+                    <Text style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                      State: {item.state} {item.contact ? `| Contact: ${item.contact}` : ""}
+                    </Text>
+                  </View>
+                  {selectedVendorId === item.id && <CheckCircle2 size={20} color="#2563EB" />}
+                </TouchableOpacity>
+              )}
+            />
+          </SafeAreaView>
+        </Modal>
+
         {/* Product Search Modal */}
         <Modal visible={productModalOpen} animationType="slide">
           <SafeAreaView style={styles.container}>
@@ -929,7 +976,7 @@ export function PurchaseOrdersScreen({ onOpenMenu }: { onOpenMenu?: () => void }
                 value={productSearch}
                 onChangeText={setProductSearch}
               />
-              <TouchableOpacity onPress={searchForProducts} style={styles.modalSearchBtn}>
+              <TouchableOpacity onPress={() => searchForProducts()} style={styles.modalSearchBtn}>
                 <Text style={{ color: "white", fontWeight: "700" }}>Search</Text>
               </TouchableOpacity>
             </View>
@@ -1458,5 +1505,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     textAlign: "right",
     fontSize: 14,
+  },
+  customerSelector: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderColor: "#CBD5E1",
+    borderWidth: 1.5,
+    borderRadius: 6,
+    height: 44,
+    paddingHorizontal: 12,
+    backgroundColor: "white",
   },
 });

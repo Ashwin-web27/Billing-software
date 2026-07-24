@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   StyleSheet,
   Text,
@@ -11,16 +11,27 @@ import {
   Alert,
   Image,
   ScrollView,
+  Platform,
 } from "react-native";
-import { Plus, Search, Edit2, Trash2, X, AlertCircle, Barcode, Menu, Eye } from "lucide-react-native";
+import { Plus, Search, Edit2, Trash2, X, AlertCircle, Barcode, Menu, Eye, Scan, Check, Camera } from "lucide-react-native";
 import { listProducts, createProduct, updateProduct, deleteProduct, getBarcodeUrl, listTaxRates, type Product, type TaxRate } from "../../auth/api";
+import { useAuthStore } from "../../auth/store";
+import { CameraView, useCameraPermissions } from "expo-camera";
 
 export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
+  const session = useAuthStore((state) => state.session);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+
+  // Scanner State
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [scannedCode, setScannedCode] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const scanLockRef = useRef(false);
 
   // View States
   const [viewModalOpen, setViewModalOpen] = useState(false);
@@ -74,7 +85,7 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   useEffect(() => {
     fetchProducts(1, search);
     setPage(1);
-  }, [search]);
+  }, [search, session?.activeCompany?.company_id, session?.user?.id]);
 
   useEffect(() => {
     listTaxRates().then(setTaxRates).catch(() => {});
@@ -118,13 +129,26 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setError("Required fields are missing");
       return;
     }
+
+    const cleanHsn = hsnSacCode.trim();
+    if (!/^\d{4}$|^\d{6}$|^\d{8}$/.test(cleanHsn)) {
+      setError("HSN/SAC code must be a valid 4, 6, or 8-digit GST code (e.g. 1234, 998314, 12345678)");
+      return;
+    }
+
+    const cleanSku = sku.trim().toUpperCase();
+    if (!/^[A-Z0-9\-_]{2,50}$/.test(cleanSku)) {
+      setError("SKU code must be 2-50 uppercase alphanumeric characters (e.g. PROD-101, ITEM_01)");
+      return;
+    }
+
     setSaving(true);
     setError(undefined);
     try {
       const payload = {
         name,
-        sku,
-        hsnSacCode,
+        sku: cleanSku,
+        hsnSacCode: cleanHsn,
         gstRate: parseFloat(gstRate) || 0,
         costPrice: costPrice ? parseFloat(costPrice) : null,
         sellingPrice: parseFloat(sellingPrice) || 0,
@@ -217,6 +241,11 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       <FlatList
         data={products}
         keyExtractor={(item) => item.id}
+        refreshing={loading && page === 1}
+        onRefresh={() => {
+          setPage(1);
+          fetchProducts(1, search);
+        }}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <View style={styles.cardMain}>
@@ -300,20 +329,24 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                   <Text style={styles.label}>SKU *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Unique SKU code"
+                    placeholder="e.g. PROD-101, ITEM_01"
+                    autoCapitalize="characters"
                     value={sku}
                     onChangeText={setSku}
                   />
+                  <Text style={{ fontSize: 10, color: "#64748B", marginTop: 2 }}>2-50 alphanumeric characters (A-Z, 0-9, -, _)</Text>
                 </View>
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>HSN/SAC Code *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="GST HSN/SAC invoice code"
+                    placeholder="e.g. 1234, 998314, 12345678"
+                    keyboardType="numeric"
                     value={hsnSacCode}
                     onChangeText={setHsnSacCode}
                   />
+                  <Text style={{ fontSize: 10, color: "#64748B", marginTop: 2 }}>Govt approved 4, 6, or 8-digit GST code</Text>
                 </View>
 
                 <View style={styles.inputGroup}>
@@ -359,13 +392,29 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Barcode (Optional)</Text>
+                  <View style={styles.labelRow}>
+                    <Text style={styles.label}>Barcode (Optional)</Text>
+                    <TouchableOpacity
+                      style={styles.scanBtn}
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setScannedCode("");
+                        setScanModalOpen(true);
+                      }}
+                    >
+                      <Scan color="#2563EB" size={13} style={{ marginRight: 4 }} />
+                      <Text style={styles.scanBtnText}>Scan Barcode</Text>
+                    </TouchableOpacity>
+                  </View>
                   <TextInput
                     style={styles.input}
-                    placeholder="Leave blank to auto-generate"
+                    placeholder="Scan or enter barcode (e.g. 8901058852341)"
                     value={barcode}
                     onChangeText={setBarcode}
                   />
+                  <Text style={{ fontSize: 10, color: "#64748B", marginTop: 2 }}>
+                    Scan item barcode (e.g. Bourbon, Lays) or leave blank to auto-generate
+                  </Text>
                 </View>
 
                 <View style={styles.inputGroup}>
@@ -515,6 +564,114 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
           </View>
         </Modal>
       )}
+
+      {/* Barcode Scanner Modal */}
+      <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
+        <View style={styles.scannerFullScreen}>
+          {/* Header */}
+          <View style={styles.scannerHeader}>
+            <View style={styles.scannerTitleRow}>
+              <Scan color="#2563EB" size={20} style={{ marginRight: 6 }} />
+              <Text style={styles.scannerTitle}>Scan Product Barcode</Text>
+            </View>
+            <TouchableOpacity onPress={() => { setScanModalOpen(false); setCameraActive(false); scanLockRef.current = false; }}>
+              <X color="#64748B" size={22} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.scannerSubtext}>
+            Point your camera at the barcode on the product packaging (e.g. Bourbon biscuit, Lays packet).
+          </Text>
+
+          {/* Camera Viewfinder or Permission Request */}
+          {cameraActive ? (
+            <View style={styles.cameraContainer}>
+              {permission?.granted ? (
+                <>
+                  <CameraView
+                    style={styles.cameraView}
+                    facing="back"
+                    barcodeScannerSettings={{
+                      barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "code93", "itf14", "codabar", "qr"],
+                    }}
+                    onBarcodeScanned={(result) => {
+                      if (scanLockRef.current) return;
+                      scanLockRef.current = true;
+                      const code = result.data;
+                      setScannedCode(code);
+                      setBarcode(code);
+                      setCameraActive(false);
+                      setScanModalOpen(false);
+                      scanLockRef.current = false;
+                      Alert.alert("Barcode Scanned", `Barcode ${code} applied to product.`);
+                    }}
+                  />
+                  {/* Reticle Overlay */}
+                  <View style={styles.reticleOverlay}>
+                    <View style={styles.viewfinderFrame}>
+                      <View style={[styles.reticleCorner, styles.cornerTL]} />
+                      <View style={[styles.reticleCorner, styles.cornerTR]} />
+                      <View style={[styles.reticleCorner, styles.cornerBL]} />
+                      <View style={[styles.reticleCorner, styles.cornerBR]} />
+                      <View style={styles.laserBeam} />
+                    </View>
+                    <Text style={styles.viewfinderHint}>Align barcode within the frame</Text>
+                  </View>
+                </>
+              ) : (
+                <View style={styles.permissionBox}>
+                  <Camera color="#64748B" size={40} />
+                  <Text style={styles.permissionText}>Camera permission is required to scan barcodes</Text>
+                  <TouchableOpacity style={styles.grantBtn} onPress={requestPermission}>
+                    <Text style={styles.grantBtnText}>Grant Camera Access</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.openCameraBtn}
+              onPress={async () => {
+                if (!permission?.granted) {
+                  await requestPermission();
+                }
+                scanLockRef.current = false;
+                setCameraActive(true);
+              }}
+            >
+              <Camera color="white" size={22} style={{ marginRight: 8 }} />
+              <Text style={styles.openCameraBtnText}>Open Camera Scanner</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Manual Input Fallback */}
+          <Text style={styles.orDivider}>— OR ENTER MANUALLY —</Text>
+          <View style={styles.scanInputContainer}>
+            <TextInput
+              style={styles.scanCodeInput}
+              placeholder="Type barcode number..."
+              value={scannedCode}
+              onChangeText={setScannedCode}
+              keyboardType="numeric"
+            />
+            <TouchableOpacity
+              style={[styles.applyBtn, !scannedCode.trim() && { opacity: 0.5 }]}
+              disabled={!scannedCode.trim()}
+              onPress={() => {
+                if (scannedCode.trim()) {
+                  setBarcode(scannedCode.trim());
+                  setScanModalOpen(false);
+                  setCameraActive(false);
+                  setScannedCode("");
+                }
+              }}
+            >
+              <Check color="white" size={16} style={{ marginRight: 4 }} />
+              <Text style={styles.applyBtnText}>Apply</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -832,5 +989,180 @@ const styles = StyleSheet.create({
     color: "#0F172A",
     fontWeight: "700",
     marginTop: 4,
+  },
+  labelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  scanBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#EFF6FF",
+    borderColor: "#BFDBFE",
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
+  scanBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  scannerFullScreen: {
+    flex: 1,
+    backgroundColor: "white",
+    padding: 16,
+    paddingTop: 50,
+  },
+  scannerHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  scannerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  scannerTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  scannerSubtext: {
+    fontSize: 12,
+    color: "#64748B",
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  cameraContainer: {
+    height: 280,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 16,
+    backgroundColor: "#0F172A",
+  },
+  cameraView: {
+    flex: 1,
+  },
+  reticleOverlay: {
+    ...(StyleSheet.absoluteFill as object),
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  viewfinderFrame: {
+    width: 240,
+    height: 120,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    position: "relative",
+  },
+  reticleCorner: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    borderColor: "#2563EB",
+  },
+  cornerTL: { top: -2, left: -2, borderTopWidth: 3, borderLeftWidth: 3 },
+  cornerTR: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
+  cornerBL: { bottom: -2, left: -2, borderBottomWidth: 3, borderLeftWidth: 3 },
+  cornerBR: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
+  laserBeam: {
+    width: "85%",
+    height: 2,
+    backgroundColor: "#EF4444",
+    shadowColor: "#EF4444",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+  },
+  viewfinderHint: {
+    color: "rgba(255, 255, 255, 0.7)",
+    fontSize: 11,
+    marginTop: 12,
+    fontWeight: "600",
+  },
+  permissionBox: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 12,
+  },
+  permissionText: {
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  grantBtn: {
+    backgroundColor: "#2563EB",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  grantBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  openCameraBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#0F172A",
+    height: 56,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  openCameraBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 15,
+  },
+  orDivider: {
+    textAlign: "center",
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1,
+    marginBottom: 12,
+  },
+  scanInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
+    gap: 8,
+  },
+  scanCodeInput: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0F172A",
+    backgroundColor: "#F8FAFC",
+  },
+  applyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2563EB",
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  applyBtnText: {
+    color: "white",
+    fontWeight: "700",
+    fontSize: 13,
   },
 });

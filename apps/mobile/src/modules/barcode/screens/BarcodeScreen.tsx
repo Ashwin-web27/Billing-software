@@ -11,7 +11,7 @@ import {
   Image,
   ScrollView,
 } from "react-native";
-import { Package, Search, Trash2, Plus, Minus, Grid, Tag, FileText } from "lucide-react-native";
+import { Package, Search, Trash2, Plus, Minus, Grid, Tag, FileText, Menu } from "lucide-react-native";
 import {
   searchProducts,
   generateBarcodePdf,
@@ -104,7 +104,7 @@ export function BarcodeScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {onOpenMenu && (
             <TouchableOpacity onPress={onOpenMenu} style={{ marginRight: 12, padding: 4 }}>
-              <Grid color="#0F172A" size={24} />
+              <Menu color="#0F172A" size={24} />
             </TouchableOpacity>
           )}
           <Text style={styles.title}>Barcode Printing</Text>

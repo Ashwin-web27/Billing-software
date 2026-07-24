@@ -9,24 +9,44 @@ import {
 } from "react-native";
 import {
   Menu,
+  FileText,
+  ClipboardList,
+  Banknote,
+  Search,
+  AlertTriangle,
   TrendingUp,
   TrendingDown,
   DollarSign,
-  AlertTriangle,
-  Users,
-  Truck,
+  ChevronRight,
+  ChevronDown,
   Package,
+  Building2,
 } from "lucide-react-native";
-import { getDashboardSummary, type DashboardSummary } from "../../auth/api";
+import { getDashboardSummary, listInvoices, type DashboardSummary, type Invoice } from "../../auth/api";
 import { useAuthStore } from "../../auth/store";
 
 interface DashboardScreenProps {
-  onOpenMenu: () => void;
+  onOpenMenu?: () => void;
+  onNavigateToCreateInvoice?: () => void;
+  onNavigateToCreateQuotation?: () => void;
+  onNavigateToRecordPayment?: () => void;
+  onNavigateToCheckStock?: () => void;
+  onNavigateToInvoices?: () => void;
+  onNavigateToCompanySwitcher?: () => void;
 }
 
-export function DashboardScreen({ onOpenMenu }: DashboardScreenProps) {
+export function DashboardScreen({
+  onOpenMenu,
+  onNavigateToCreateInvoice,
+  onNavigateToCreateQuotation,
+  onNavigateToRecordPayment,
+  onNavigateToCheckStock,
+  onNavigateToInvoices,
+  onNavigateToCompanySwitcher,
+}: DashboardScreenProps) {
   const session = useAuthStore((state) => state.session);
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [recentInvoices, setRecentInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +56,12 @@ export function DashboardScreen({ onOpenMenu }: DashboardScreenProps) {
     try {
       const summary = await getDashboardSummary();
       setData(summary);
+      try {
+        const invRes = await listInvoices(1, 5);
+        setRecentInvoices(invRes.data);
+      } catch {
+        // Fallback gracefully if invoices fail
+      }
     } catch (err: any) {
       setError("Failed to load dashboard data");
     } finally {
@@ -45,13 +71,13 @@ export function DashboardScreen({ onOpenMenu }: DashboardScreenProps) {
 
   useEffect(() => {
     fetchSummary();
-  }, [session?.activeCompany.company_id]);
+  }, [session?.activeCompany?.company_id]);
 
   if (loading) {
     return (
       <View style={styles.centerContainer}>
         <ActivityIndicator size="large" color="#2563EB" />
-        <Text style={styles.loadingText}>Loading Dashboard Summary...</Text>
+        <Text style={styles.loadingText}>Loading Dashboard...</Text>
       </View>
     );
   }
@@ -68,155 +94,167 @@ export function DashboardScreen({ onOpenMenu }: DashboardScreenProps) {
     );
   }
 
-  const maxGraphValue = Math.max(...data.sales_graph_data.map((d) => d.value), 1);
+  const userFirstName = session?.user?.name ? session.user.name.split(" ")[0] : "User";
+  const userInitials = session?.user?.name
+    ? session.user.name
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2)
+    : "US";
+
+  // Calculate today's metrics
+  const todayInvoicesCount = recentInvoices.length;
+  const todayBilledValue = recentInvoices.reduce((acc, inv) => acc + (inv.totalAmount || 0), 0);
 
   return (
     <View style={styles.container}>
-      {/* Header */}
+      {/* Top Bar Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.menuBtn} onPress={onOpenMenu}>
-          <Menu color="#0F172A" size={24} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleContainer}>
-          <Text style={styles.headerTitle}>Ledgerly</Text>
-          <Text style={styles.headerSub}>{session?.activeCompany.company_name}</Text>
-        </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {session?.user.name ? session.user.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) : "US"}
+        <Text style={styles.greetingText}>Hi, {userFirstName}</Text>
+
+        <TouchableOpacity
+          style={styles.companyBadge}
+          activeOpacity={0.7}
+          onPress={onNavigateToCompanySwitcher}
+        >
+          <Building2 color="#2563EB" size={14} style={{ marginRight: 5 }} />
+          <Text style={styles.companyBadgeText} numberOfLines={1}>
+            {session?.activeCompany?.company_name || "Company"}
           </Text>
-        </View>
+          <ChevronDown color="#2563EB" size={14} style={{ marginLeft: 3 }} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* KPI Grid */}
-        <View style={styles.grid}>
-          <View style={styles.card}>
-            <View style={[styles.iconContainer, styles.iconGreen]}>
-              <TrendingUp color="#10B981" size={20} />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Revenue</Text>
-              <Text style={styles.cardVal}>₹{data.total_revenue.toLocaleString("en-IN")}</Text>
-            </View>
+        {/* Warning / Low Stock Banner */}
+        {data.low_stock_count > 0 && (
+          <TouchableOpacity
+            style={styles.alertBanner}
+            activeOpacity={0.8}
+            onPress={onNavigateToCheckStock}
+          >
+            <AlertTriangle color="#D97706" size={18} style={{ marginRight: 8 }} />
+            <Text style={styles.alertBannerText}>
+              <Text style={{ fontWeight: "700" }}>{data.low_stock_count} products low on stock</Text> — View
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {/* QUICK ACTIONS SECTION */}
+        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
+        <View style={styles.quickGrid}>
+          {/* Tile 1: New Invoice */}
+          <TouchableOpacity
+            style={styles.quickCard}
+            activeOpacity={0.85}
+            onPress={onNavigateToCreateInvoice}
+          >
+            <FileText color="#2563EB" size={20} style={{ marginBottom: 6 }} />
+            <Text style={styles.quickText}>New Invoice</Text>
+          </TouchableOpacity>
+
+          {/* Tile 2: New Quotation */}
+          <TouchableOpacity
+            style={styles.quickCard}
+            activeOpacity={0.85}
+            onPress={onNavigateToCreateQuotation}
+          >
+            <ClipboardList color="#D97706" size={20} style={{ marginBottom: 6 }} />
+            <Text style={styles.quickText}>New Quotation</Text>
+          </TouchableOpacity>
+
+          {/* Tile 3: Record Payment */}
+          <TouchableOpacity
+            style={styles.quickCard}
+            activeOpacity={0.85}
+            onPress={onNavigateToRecordPayment}
+          >
+            <Banknote color="#059669" size={20} style={{ marginBottom: 6 }} />
+            <Text style={styles.quickText}>Record Payment</Text>
+          </TouchableOpacity>
+
+          {/* Tile 4: Check Stock */}
+          <TouchableOpacity
+            style={styles.quickCard}
+            activeOpacity={0.85}
+            onPress={onNavigateToCheckStock}
+          >
+            <Search color="#2563EB" size={20} style={{ marginBottom: 6 }} />
+            <Text style={styles.quickText}>Check Stock</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* TODAY SUMMARY */}
+        <Text style={styles.sectionTitle}>TODAY</Text>
+        <View style={styles.todayGrid}>
+          <View style={styles.todayCard}>
+            <Text style={styles.todayLabel}>Invoices billed</Text>
+            <Text style={styles.todayVal}>{todayInvoicesCount || data.recent_transactions.filter(t => t.type === 'sale').length}</Text>
           </View>
 
-          <View style={styles.card}>
-            <View style={[styles.iconContainer, styles.iconRed]}>
-              <TrendingDown color="#EF4444" size={20} />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Expenses</Text>
-              <Text style={styles.cardVal}>₹{data.total_expenses.toLocaleString("en-IN")}</Text>
-            </View>
-          </View>
-
-          <View style={styles.card}>
-            <View style={[styles.iconContainer, styles.iconBlue]}>
-              <DollarSign color="#2563EB" size={20} />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Net Profit</Text>
-              <Text style={[styles.cardVal, { color: data.net_profit >= 0 ? "#10B981" : "#EF4444" }]}>
-                ₹{data.net_profit.toLocaleString("en-IN")}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.card}>
-            <View style={[styles.iconContainer, styles.iconYellow]}>
-              <AlertTriangle color="#F59E0B" size={20} />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.cardLabel}>Low Stock</Text>
-              <Text style={styles.cardVal}>{data.low_stock_count}</Text>
-            </View>
+          <View style={styles.todayCard}>
+            <Text style={styles.todayLabel}>Value billed</Text>
+            <Text style={[styles.todayVal, styles.todayValGreen]}>
+              ₹{(todayBilledValue || data.total_revenue).toLocaleString("en-IN")}
+            </Text>
           </View>
         </View>
 
-        {/* Sales Graph Representation */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Weekly Sales Summary</Text>
-          <View style={styles.chartContainer}>
-            {data.sales_graph_data.length === 0 ? (
-              <Text style={{ textAlign: "center", color: "#64748B", fontSize: 13, paddingVertical: 20 }}>
-                No sales data recorded yet.
-              </Text>
-            ) : (
-              data.sales_graph_data.map((point, index) => {
-                const widthPercentage = Math.round((point.value / maxGraphValue) * 100);
-                return (
-                  <View key={index} style={styles.chartRow}>
-                    <Text style={styles.chartLabel}>{point.label}</Text>
-                    <View style={styles.chartBarWrapper}>
-                      <View style={[styles.chartBar, { width: `${widthPercentage}%` }]} />
-                    </View>
-                    <Text style={styles.chartVal}>₹{point.value.toLocaleString("en-IN")}</Text>
-                  </View>
-                );
-              })
-            )}
-          </View>
+        {/* MY RECENT INVOICES */}
+        <View style={styles.recentHeaderRow}>
+          <Text style={styles.sectionTitle}>MY RECENT INVOICES</Text>
+          <TouchableOpacity onPress={onNavigateToInvoices}>
+            <Text style={styles.viewAllBtnText}>View All</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Recent Transactions */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Recent Transactions</Text>
-          <View style={styles.txList}>
-            {data.recent_transactions.length === 0 ? (
-              <Text style={{ textAlign: "center", color: "#64748B", fontSize: 13, paddingVertical: 20 }}>
-                No recent transactions recorded yet.
-              </Text>
-            ) : (
-              data.recent_transactions.map((tx) => (
-                <View key={tx.id} style={styles.txItem}>
-                  <View style={styles.txLeft}>
-                    <Text style={styles.txName}>{tx.name}</Text>
-                    <Text style={styles.txDate}>{tx.date}</Text>
-                  </View>
-                  <View style={styles.txRight}>
-                    <Text style={styles.txAmount}>
-                      {tx.type === "sale" ? "+" : "-"}₹{tx.amount.toLocaleString("en-IN")}
+        <View style={styles.recentCardContainer}>
+          {recentInvoices.length === 0 ? (
+            <View style={{ paddingVertical: 20, alignItems: "center" }}>
+              <Text style={{ color: "#94A3B8", fontSize: 13 }}>No recent invoices billed yet.</Text>
+            </View>
+          ) : (
+            recentInvoices.map((inv, idx) => {
+              const isPaid = inv.status.toLowerCase() === "paid";
+              const isPartial = inv.status.toLowerCase() === "partially_paid";
+              const statusLabel = isPaid ? "PAID" : isPartial ? "PARTIAL" : "UNPAID";
+              const statusBg = isPaid ? "#ECFDF5" : isPartial ? "#FFF7ED" : "#FEF2F2";
+              const statusColor = isPaid ? "#10B981" : isPartial ? "#EA580C" : "#EF4444";
+
+              return (
+                <View
+                  key={inv.id}
+                  style={[
+                    styles.invoiceRow,
+                    idx < recentInvoices.length - 1 && styles.invoiceRowBorder,
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.custName} numberOfLines={1}>
+                      {inv.customerName || "Customer"}
                     </Text>
-                    <View style={styles.badgeRow}>
-                      <View style={[styles.badge, tx.type === "sale" ? styles.badgeGreen : styles.badgeRed]}>
-                        <Text style={[styles.badgeText, tx.type === "sale" ? styles.badgeTextGreen : styles.badgeTextRed]}>
-                          {tx.type}
-                        </Text>
-                      </View>
-                      <View style={styles.statusBadge}>
-                        <Text style={[styles.statusText, tx.status === "paid" ? styles.statusPaid : styles.statusPending]}>
-                          {tx.status}
-                        </Text>
-                      </View>
+                    <Text style={styles.invDate}>
+                      {new Date(inv.invoiceDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
+                    </Text>
+                  </View>
+
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={styles.invAmount}>
+                      ₹{(inv.totalAmount || 0).toLocaleString("en-IN")}
+                    </Text>
+                    <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
+                      <Text style={[styles.statusBadgeText, { color: statusColor }]}>
+                        {statusLabel}
+                      </Text>
                     </View>
                   </View>
                 </View>
-              ))
-            )}
-          </View>
+              );
+            })
+          )}
         </View>
-
-        {/* Master Data Grid */}
-        <Text style={styles.blockTitle}>Master Data Statistics</Text>
-        <View style={styles.grid}>
-          <View style={styles.cardFlat}>
-            <Users color="#2563EB" size={24} />
-            <Text style={styles.flatCount}>{data.total_customers}</Text>
-            <Text style={styles.flatLabel}>Customers</Text>
-          </View>
-          <View style={styles.cardFlat}>
-            <Truck color="#10B981" size={24} />
-            <Text style={styles.flatCount}>{data.total_vendors}</Text>
-            <Text style={styles.flatLabel}>Vendors</Text>
-          </View>
-          <View style={[styles.cardFlat, { width: "100%", marginTop: 8 }]}>
-            <Package color="#EF4444" size={24} />
-            <Text style={styles.flatCount}>{data.total_products}</Text>
-            <Text style={styles.flatLabel}>Products In Catalog</Text>
-          </View>
-        </View>
-        <View style={{ height: 40 }} />
       </ScrollView>
     </View>
   );
@@ -231,8 +269,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    padding: 20,
     backgroundColor: "#F8FAFC",
-    padding: 24,
   },
   loadingText: {
     marginTop: 12,
@@ -244,15 +282,15 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 14,
     color: "#EF4444",
-    fontWeight: "600",
+    fontWeight: "500",
     textAlign: "center",
   },
   retryBtn: {
     marginTop: 16,
-    paddingVertical: 8,
     paddingHorizontal: 20,
+    paddingVertical: 10,
     backgroundColor: "#2563EB",
-    borderRadius: 6,
+    borderRadius: 8,
   },
   retryText: {
     color: "white",
@@ -261,235 +299,209 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 14,
     backgroundColor: "white",
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
   },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   menuBtn: {
-    padding: 8,
-    marginLeft: -8,
+    marginRight: 12,
+    padding: 4,
   },
-  headerTitleContainer: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontSize: 16,
+  greetingText: {
+    fontSize: 22,
     fontWeight: "800",
     color: "#0F172A",
-    letterSpacing: -0.3,
   },
-  headerSub: {
-    fontSize: 11,
-    color: "#64748B",
-    fontWeight: "500",
-    marginTop: 1,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  companyBadge: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#EFF6FF",
+    borderColor: "#DBEAFE",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    maxWidth: 160,
+  },
+  companyBadgeText: {
+    color: "#2563EB",
+    fontWeight: "700",
+    fontSize: 12,
+  },
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#2563EB",
     alignItems: "center",
     justifyContent: "center",
-    borderColor: "#DBEAFE",
-    borderWidth: 1.5,
   },
   avatarText: {
-    color: "#2563EB",
-    fontSize: 12,
+    color: "white",
     fontWeight: "700",
+    fontSize: 14,
   },
   scrollContent: {
     padding: 16,
+    paddingBottom: 40,
   },
-  grid: {
+  alertBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FEF3C7",
+    borderColor: "#FDE68A",
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginBottom: 18,
+  },
+  alertBannerText: {
+    color: "#92400E",
+    fontSize: 13,
+    flex: 1,
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#94A3B8",
+    letterSpacing: 0.8,
+    marginBottom: 10,
+    textTransform: "uppercase",
+  },
+  quickGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 20,
   },
-  card: {
-    width: "48.5%",
+  quickCard: {
+    width: "48%",
     backgroundColor: "white",
     borderColor: "#E2E8F0",
-    borderWidth: 1.5,
-    borderRadius: 8,
-    padding: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  quickCardPrimary: {
+    backgroundColor: "#2563EB",
+    borderColor: "#2563EB",
+  },
+  primaryIconBg: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "white",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  quickText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1E293B",
+  },
+  quickTextPrimary: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "white",
+  },
+  todayGrid: {
     flexDirection: "row",
+    gap: 10,
+    marginBottom: 20,
+  },
+  todayCard: {
+    flex: 1,
+    backgroundColor: "white",
+    borderColor: "#E2E8F0",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+  },
+  todayLabel: {
+    fontSize: 12,
+    color: "#64748B",
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  todayVal: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  todayValGreen: {
+    color: "#059669",
+  },
+  recentHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 10,
   },
-  iconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconGreen: { backgroundColor: "#ECFDF5" },
-  iconRed: { backgroundColor: "#FEF2F2" },
-  iconBlue: { backgroundColor: "#EFF6FF" },
-  iconYellow: { backgroundColor: "#FFFBEB" },
-  cardInfo: {
-    marginLeft: 10,
-    flex: 1,
-  },
-  cardLabel: {
-    fontSize: 10,
-    color: "#64748B",
+  viewAllBtnText: {
+    fontSize: 12,
+    color: "#2563EB",
     fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
   },
-  cardVal: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 2,
-  },
-  sectionCard: {
+  recentCardContainer: {
     backgroundColor: "white",
     borderColor: "#E2E8F0",
-    borderWidth: 1.5,
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 16,
-  },
-  chartContainer: {
-    gap: 12,
-  },
-  chartRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  chartLabel: {
-    width: 32,
-    fontSize: 12,
-    color: "#64748B",
-    fontWeight: "600",
-  },
-  chartBarWrapper: {
-    flex: 1,
-    height: 12,
-    backgroundColor: "#F1F5F9",
-    borderRadius: 6,
-    marginHorizontal: 10,
-    overflow: "hidden",
-  },
-  chartBar: {
-    height: "100%",
-    backgroundColor: "#2563EB",
-    borderRadius: 6,
-  },
-  chartVal: {
-    width: 65,
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#0F172A",
-    textAlign: "right",
-  },
-  txList: {
-    gap: 10,
-  },
-  txItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#F8FAFC",
-    padding: 10,
-    borderRadius: 6,
-    borderColor: "#F1F5F9",
     borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
-  txLeft: {
-    flex: 1,
+  invoiceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
   },
-  txName: {
-    fontSize: 12,
-    fontWeight: "600",
+  invoiceRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+  },
+  custName: {
+    fontSize: 15,
+    fontWeight: "700",
     color: "#0F172A",
   },
-  txDate: {
-    fontSize: 10,
+  invDate: {
+    fontSize: 12,
     color: "#94A3B8",
     marginTop: 2,
   },
-  txRight: {
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  txAmount: {
-    fontSize: 12,
-    fontWeight: "700",
+  invAmount: {
+    fontSize: 15,
+    fontWeight: "800",
     color: "#0F172A",
   },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  badge: {
-    paddingHorizontal: 5,
+  statusBadge: {
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
+    marginTop: 4,
   },
-  badgeGreen: { backgroundColor: "#D1FAE5" },
-  badgeRed: { backgroundColor: "#FEE2E2" },
-  badgeText: {
-    fontSize: 8,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-  badgeTextGreen: { color: "#065F46" },
-  badgeTextRed: { color: "#991B1B" },
-  statusBadge: {},
-  statusText: {
-    fontSize: 8,
-    fontWeight: "600",
-    textTransform: "capitalize",
-  },
-  statusPaid: { color: "#059669" },
-  statusPending: { color: "#D97706" },
-  blockTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#475569",
-    textTransform: "uppercase",
+  statusBadgeText: {
+    fontSize: 9,
+    fontWeight: "800",
     letterSpacing: 0.5,
-    marginTop: 8,
-    marginBottom: 12,
-  },
-  cardFlat: {
-    width: "48.5%",
-    backgroundColor: "white",
-    borderColor: "#E2E8F0",
-    borderWidth: 1.5,
-    borderRadius: 8,
-    padding: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  flatCount: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 6,
-  },
-  flatLabel: {
-    fontSize: 10,
-    color: "#64748B",
-    fontWeight: "600",
-    marginTop: 2,
   },
 });

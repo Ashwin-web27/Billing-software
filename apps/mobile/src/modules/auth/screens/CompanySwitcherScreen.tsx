@@ -9,11 +9,17 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { Building2, Plus, X, AlertCircle, LogOut } from "lucide-react-native";
+import { Building2, Plus, X, AlertCircle, LogOut, Menu } from "lucide-react-native";
 import { createCompany, switchCompany, logout, getApiFailure } from "../api";
 import { useAuthStore } from "../store";
 
-export function CompanySwitcherScreen() {
+export function CompanySwitcherScreen({
+  onOpenMenu,
+  onSwitchComplete,
+}: {
+  onOpenMenu?: () => void;
+  onSwitchComplete?: () => void;
+}) {
   const session = useAuthStore((state) => state.session);
   const setSession = useAuthStore((state) => state.setSession);
   const setActiveCompany = useAuthStore((state) => state.setActiveCompany);
@@ -31,12 +37,16 @@ export function CompanySwitcherScreen() {
   if (!session) return null;
 
   const handleSwitch = async (id: string) => {
-    if (id === session.activeCompany?.company_id) return;
+    if (id === session.activeCompany?.company_id) {
+      if (onSwitchComplete) onSwitchComplete();
+      return;
+    }
     setSwitchingId(id);
     setError(undefined);
     try {
       const result = await switchCompany(id);
       setActiveCompany(result.accessToken, result.company);
+      if (onSwitchComplete) onSwitchComplete();
     } catch (err: any) {
       setError(getApiFailure(err));
     } finally {
@@ -59,7 +69,7 @@ export function CompanySwitcherScreen() {
       });
       const companies = [...(session.companies || []), company];
       setSession({ ...session, companies });
-      
+
       setAdding(false);
       setCompanyName("");
       setCompanyState("");
@@ -99,9 +109,16 @@ export function CompanySwitcherScreen() {
           if (item.key === "header") {
             return (
               <View style={styles.header}>
-                <View>
-                  <Text style={styles.welcome}>Welcome back,</Text>
-                  <Text style={styles.userName}>{session.user?.name}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  {onOpenMenu && (
+                    <TouchableOpacity onPress={onOpenMenu} style={{ marginRight: 12, padding: 4 }}>
+                      <Menu color="#0F172A" size={24} />
+                    </TouchableOpacity>
+                  )}
+                  <View>
+                    <Text style={styles.welcome}>Welcome back,</Text>
+                    <Text style={styles.userName}>{session.user?.name}</Text>
+                  </View>
                 </View>
                 <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut}>
                   <LogOut color="#EF4444" size={18} />

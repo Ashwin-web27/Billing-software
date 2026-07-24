@@ -2,6 +2,7 @@ import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import axios from "axios";
+import { BASE_URL } from "./api";
 
 export interface Session {
   accessToken: string;
@@ -32,6 +33,7 @@ interface AuthState {
   loading: boolean;
   setSession: (session: Session) => void;
   setActiveCompany: (accessToken: string, company: Session["activeCompany"]) => void;
+  updateAccessToken: (accessToken: string) => void;
   clearSession: () => void;
   loadStoredSession: () => Promise<void>;
 }
@@ -52,6 +54,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       SecureStore.setItemAsync(storageKey, JSON.stringify(session));
       return { session };
     }),
+  updateAccessToken: (accessToken) =>
+    set((state) => {
+      if (!state.session) return state;
+      const session = { ...state.session, accessToken };
+      SecureStore.setItemAsync(storageKey, JSON.stringify(session));
+      return { session };
+    }),
   clearSession: () => {
     SecureStore.deleteItemAsync(storageKey);
     set({ session: null, loading: false });
@@ -68,19 +77,27 @@ export const useAuthStore = create<AuthState>((set) => ({
           typeof parsed.user.name === "string"
         ) {
           try {
-            const BASE_URL = Platform.select({
-              android: "http://192.168.1.7:8000",
-              default: "http://localhost:8000",
-            });
             await axios.get(`${BASE_URL}/company`, {
               headers: { Authorization: `Bearer ${parsed.accessToken}` },
               timeout: 5000,
             });
             set({ session: parsed, loading: false });
           } catch (err: any) {
-            if (err.response?.status === 401) {
-              await SecureStore.deleteItemAsync(storageKey);
-              set({ session: null, loading: false });
+            if (err.response?.status === 401 && parsed.refreshToken) {
+              try {
+                const refreshRes = await axios.post<{ accessToken: string }>(
+                  `${BASE_URL}/auth/refresh`,
+                  { refreshToken: parsed.refreshToken },
+                  { timeout: 5000 }
+                );
+                const newAccessToken = refreshRes.data.accessToken;
+                const newSession = { ...parsed, accessToken: newAccessToken };
+                await SecureStore.setItemAsync(storageKey, JSON.stringify(newSession));
+                set({ session: newSession, loading: false });
+              } catch {
+                await SecureStore.deleteItemAsync(storageKey);
+                set({ session: null, loading: false });
+              }
             } else {
               set({ session: parsed, loading: false });
             }

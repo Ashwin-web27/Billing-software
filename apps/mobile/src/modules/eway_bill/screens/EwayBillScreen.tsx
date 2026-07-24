@@ -17,7 +17,10 @@ import {
   createEwayBill,
   cancelEwayBill,
   updateEwayBillVehicle,
-  type EwayBill
+  getApiFailure,
+  listInvoices,
+  type EwayBill,
+  type Invoice,
 } from "../../auth/api";
 
 export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
@@ -33,6 +36,8 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   // Modals / forms state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [invoiceId, setInvoiceId] = useState("");
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [transporterName, setTransporterName] = useState("");
   const [transporterId, setTransporterId] = useState("");
@@ -79,6 +84,18 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
     setPage(1);
   }, [statusFilter, search]);
 
+  useEffect(() => {
+    if (createModalOpen) {
+      setLoadingInvoices(true);
+      listInvoices(1, 50, "finalized")
+        .then((res) => {
+          setInvoices(res.data.filter((inv) => inv.totalAmount > 50000));
+        })
+        .catch(() => {})
+        .finally(() => setLoadingInvoices(false));
+    }
+  }, [createModalOpen]);
+
   const handleRefresh = () => {
     setRefreshing(true);
     setPage(1);
@@ -119,7 +136,7 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setPage(1);
       Alert.alert("Success", "E-Way Bill generated successfully.");
     } catch (err: any) {
-      setCreateError(err.response?.data?.detail?.message || "Failed to create E-Way Bill.");
+      setCreateError(getApiFailure(err));
     } finally {
       setSaving(false);
     }
@@ -139,7 +156,7 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setPage(1);
       Alert.alert("Success", "E-Way Bill cancelled.");
     } catch (err: any) {
-      Alert.alert("Error", err.response?.data?.detail?.message || "Failed to cancel E-Way Bill.");
+      Alert.alert("Error", getApiFailure(err));
     }
   };
 
@@ -157,7 +174,7 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       setPage(1);
       Alert.alert("Success", "Vehicle details updated.");
     } catch (err: any) {
-      Alert.alert("Error", err.response?.data?.detail?.message || "Failed to update vehicle.");
+      Alert.alert("Error", getApiFailure(err));
     }
   };
 
@@ -349,13 +366,43 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
                 )}
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Invoice ID *</Text>
+                  <Text style={styles.label}>Invoice Number / ID *</Text>
                   <TextInput
                     style={styles.input}
-                    placeholder="Paste Invoice UUID"
+                    placeholder="e.g. INV-000001 or Invoice UUID"
                     value={invoiceId}
                     onChangeText={setInvoiceId}
                   />
+                  {invoices.length > 0 && (
+                    <View style={{ marginTop: 6 }}>
+                      <Text style={{ fontSize: 11, color: "#64748B", marginBottom: 4, fontWeight: "600" }}>
+                        Select eligible invoice (&gt; ₹50,000):
+                      </Text>
+                      {invoices.map((inv) => (
+                        <TouchableOpacity
+                          key={inv.id}
+                          style={{
+                            padding: 8,
+                            borderRadius: 6,
+                            backgroundColor: invoiceId === inv.id || invoiceId === inv.invoiceNumber ? "#EFF6FF" : "#F8FAFC",
+                            borderWidth: 1,
+                            borderColor: invoiceId === inv.id || invoiceId === inv.invoiceNumber ? "#3B82F6" : "#E2E8F0",
+                            marginBottom: 4,
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                          }}
+                          onPress={() => setInvoiceId(inv.invoiceNumber || inv.id)}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#1E293B" }}>
+                            {inv.invoiceNumber || inv.id}
+                          </Text>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#2563EB" }}>
+                            ₹{inv.totalAmount.toFixed(2)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.inputGroup}>

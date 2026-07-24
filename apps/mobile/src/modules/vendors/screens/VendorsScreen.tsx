@@ -13,8 +13,10 @@ import {
 } from "react-native";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu, Eye } from "lucide-react-native";
 import { listVendors, createVendor, updateVendor, deleteVendor, type Vendor } from "../../auth/api";
+import { useAuthStore } from "../../auth/store";
 
 export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
+  const session = useAuthStore((state) => state.session);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -65,7 +67,7 @@ export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   useEffect(() => {
     fetchVendors(1, search);
     setPage(1);
-  }, [search]);
+  }, [search, session?.activeCompany?.company_id, session?.user?.id]);
 
   const handleOpenAdd = () => {
     setEditingVendor(null);
@@ -195,6 +197,11 @@ export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       <FlatList
         data={vendors}
         keyExtractor={(item) => item.id}
+        refreshing={loading && page === 1}
+        onRefresh={() => {
+          setPage(1);
+          fetchVendors(1, search);
+        }}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <View style={styles.cardMain}>
