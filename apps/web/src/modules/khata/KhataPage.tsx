@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Calendar, Download, Plus, AlertCircle, FileText, CheckCircle2, BookOpen, Users } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { Calendar, Download, Plus, AlertCircle, FileText, CheckCircle2, BookOpen, Users, Search, Eye, ArrowLeft } from "lucide-react";
 import {
   getKhataLedger,
   getKhataLedgerPdf,
@@ -24,11 +24,31 @@ export function KhataPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [success, setSuccess] = useState<string>();
-  
-  // Customers list
-  const [customers, setCustomers] = useState<Customer[]>([]);
+
+  // ── View mode: "list" = customer list, "ledger" = ledger detail ──
+  const [viewMode, setViewMode] = useState<"list" | "ledger">("list");
+
+  // ── Customer list state ──
+  const [customerList, setCustomerList] = useState<Customer[]>([]);
+  const [customerTotal, setCustomerTotal] = useState(0);
+  const [customerPage, setCustomerPage] = useState(1);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerListLoading, setCustomerListLoading] = useState(false);
+  const [outstandingMap, setOutstandingMap] = useState<Record<string, number>>({});
+  const [outstandingFilter, setOutstandingFilter] = useState<"all" | "receivable" | "zero" | "credit">("all");
+  const PAGE_SIZE = 10;
+
+  // ── Selected customer (ledger view) ──
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+
+  // ── Searchable autocomplete state ──
+  const [autocompleteQuery, setAutocompleteQuery] = useState("");
+  const [autocompleteResults, setAutocompleteResults] = useState<Customer[]>([]);
+  const [autocompleteOpen, setAutocompleteOpen] = useState(false);
+  const [autocompleteLoading, setAutocompleteLoading] = useState(false);
+  const autocompleteRef = useRef<HTMLDivElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Ledger data
   const [entries, setEntries] = useState<KhataEntry[]>([]);
@@ -75,19 +95,120 @@ export function KhataPage() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
   const [applyAmount, setApplyAmount] = useState("");
 
-  // Load customers on mount
+  // ── Customer list fetch (fetches all customers via loop pagination, then fetches khata ledger balances) ──
+  const fetchCustomerList = useCallback(async () => {
+    setCustomerListLoading(true);
+    try {
+      let allCustomers: Customer[] = [];
+      let page = 1;
+      let hasMore = true;
+
+      while (hasMore) {
+        // limit=100 is the maximum allowed backend limit constraint (le=100)
+        const res = await listCustomers(page, 100, customerSearch || undefined);
+        allCustomers = [...allCustomers, ...res.data];
+        if (res.data.length < 100 || allCustomers.length >= res.meta.total) {
+          hasMore = false;
+        } else {
+          page++;
+        }
+      }
+
+      setCustomerList(allCustomers);
+      setCustomerTotal(allCustomers.length);
+
+      // Fetch outstanding (closingBalance) from khata ledger for each customer in parallel
+      const balanceMap: Record<string, number> = {};
+      await Promise.all(
+        allCustomers.map(async (c) => {
+          try {
+            const ledger = await getKhataLedger(c.id);
+            balanceMap[c.id] = ledger.closingBalance;
+          } catch {
+            balanceMap[c.id] = 0;
+          }
+        })
+      );
+      setOutstandingMap(balanceMap);
+    } catch {
+      setError("Failed to load customers list.");
+    } finally {
+      setCustomerListLoading(false);
+    }
+  }, [customerSearch]);
+
   useEffect(() => {
-    const loadCustomersList = async () => {
+    if (viewMode === "list") {
+      fetchCustomerList();
+    }
+  }, [viewMode, fetchCustomerList]);
+
+  // ── Sort → Filter → Paginate on frontend ──
+  const processedCustomers = useMemo(() => {
+    // 1. Sort by outstanding balance descending (highest first)
+    const sorted = [...customerList].sort((a, b) => {
+      const balA = outstandingMap[a.id] ?? 0;
+      const balB = outstandingMap[b.id] ?? 0;
+      return balB - balA;
+    });
+
+    // 2. Apply outstanding filter
+    const filtered = sorted.filter((c) => {
+      const bal = outstandingMap[c.id] ?? 0;
+      switch (outstandingFilter) {
+        case "receivable": return bal > 0;
+        case "zero": return bal === 0;
+        case "credit": return bal < 0;
+        default: return true;
+      }
+    });
+
+    return filtered;
+  }, [customerList, outstandingFilter, outstandingMap]);
+
+  const filteredTotal = processedCustomers.length;
+  const paginatedCustomers = useMemo(() => {
+    const start = (customerPage - 1) * PAGE_SIZE;
+    return processedCustomers.slice(start, start + PAGE_SIZE);
+  }, [processedCustomers, customerPage]);
+
+  // ── Autocomplete search with debounce ──
+  const handleAutocompleteSearch = (query: string) => {
+    setAutocompleteQuery(query);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    if (!query.trim()) {
+      setAutocompleteResults([]);
+      setAutocompleteOpen(false);
+      return;
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      setAutocompleteLoading(true);
       try {
-        const res = await listCustomers(1, 100);
-        setCustomers(res.data);
+        const res = await listCustomers(1, 10, query.trim());
+        setAutocompleteResults(res.data);
+        setAutocompleteOpen(true);
       } catch {
-        setError("Failed to load customers list.");
+        setAutocompleteResults([]);
+      } finally {
+        setAutocompleteLoading(false);
+      }
+    }, 300);
+  };
+
+  // Close autocomplete on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (autocompleteRef.current && !autocompleteRef.current.contains(e.target as Node)) {
+        setAutocompleteOpen(false);
       }
     };
-    loadCustomersList();
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // ── Ledger data loaders ──
   const loadLedger = async (customerId: string) => {
     setLoading(true);
     setError(undefined);
@@ -113,29 +234,42 @@ export function KhataPage() {
     try {
       const cnList = await listCreditNotes();
       setCreditNotes(cnList.filter(cn => cn.customerId === customerId && cn.status !== "fully_applied"));
-      
+
       const invList = await listOutstandingInvoices(1, 50);
       setOutstandingInvoices(invList.data.filter(inv => inv.customerId === customerId));
-    } catch {}
+    } catch { }
   };
 
-  const handleCustomerChange = (customerId: string) => {
-    setSelectedCustomerId(customerId);
-    const cust = customers.find(c => c.id === customerId) || null;
-    setSelectedCustomer(cust);
+  // ── Select customer (from list View button or autocomplete) ──
+  const selectCustomerForLedger = (customer: Customer) => {
+    setSelectedCustomerId(customer.id);
+    setSelectedCustomer(customer);
+    setAutocompleteQuery(customer.name);
+    setAutocompleteOpen(false);
     setActiveForm("none");
     setSuccess(undefined);
     setError(undefined);
-    if (cust) {
-      loadLedger(customerId);
-      loadAdjustmentData(customerId);
-    } else {
-      setEntries([]);
-      setOpeningBalance(0);
-      setClosingBalance(0);
-      setTotalDebit(0);
-      setTotalCredit(0);
-    }
+    setViewMode("ledger");
+    loadLedger(customer.id);
+    loadAdjustmentData(customer.id);
+  };
+
+  // ── Back to customer list ──
+  const handleBackToList = () => {
+    setViewMode("list");
+    setSelectedCustomerId("");
+    setSelectedCustomer(null);
+    setAutocompleteQuery("");
+    setEntries([]);
+    setOpeningBalance(0);
+    setClosingBalance(0);
+    setTotalDebit(0);
+    setTotalCredit(0);
+    setActiveForm("none");
+    setSuccess(undefined);
+    setError(undefined);
+    setStartDate("");
+    setEndDate("");
   };
 
   const handleFilterSubmit = (e: React.FormEvent) => {
@@ -256,37 +390,309 @@ export function KhataPage() {
     }
   };
 
+  // ════════════════════════════════════════════════════════════════
+  // RENDER: CUSTOMER LIST VIEW
+  // ════════════════════════════════════════════════════════════════
+  if (viewMode === "list") {
+    return (
+      <div className="dash-section" style={{ padding: 28, animation: "fadeSlideUp var(--transition-base)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <div>
+            <span style={{ fontSize: "0.75rem", textTransform: "uppercase", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.05em" }}>Accounting</span>
+            <h2 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text)" }}>Khata Ledger Book</h2>
+            <p style={{ color: "var(--muted)", margin: "4px 0 0", fontSize: "0.9rem" }}>
+              Select a customer to view their Khata Ledger Statement, filter dates, and issue adjustments.
+            </p>
+          </div>
+        </div>
+
+        {/* Search Bar + Outstanding Filter */}
+        <div className="search-row" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+          <div className="search-wrapper" style={{ flex: 1 }}>
+            <span className="search-icon">
+              <Search />
+            </span>
+            <input
+              type="text"
+              placeholder="Search by name, mobile, email, or GSTIN..."
+              value={customerSearch}
+              onChange={(e) => {
+                setCustomerSearch(e.target.value);
+                setCustomerPage(1);
+              }}
+            />
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--muted)", whiteSpace: "nowrap" }}>Outstanding:</label>
+            <select
+              value={outstandingFilter}
+              onChange={(e) => {
+                setOutstandingFilter(e.target.value as any);
+                setCustomerPage(1);
+              }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+                fontSize: "0.85rem",
+                fontWeight: 600,
+                backgroundColor: "white",
+                color: "var(--text)",
+                cursor: "pointer",
+                minWidth: 160,
+              }}
+            >
+              <option value="all">All</option>
+              <option value="receivable">Receivable</option>
+              <option value="zero">Zero Balance </option>
+              <option value="credit">Credit Balance </option>
+            </select>
+          </div>
+        </div>
+
+        {error && (
+          <div className="form-error-banner" style={{ marginBottom: 20 }}>
+            <AlertCircle />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Customer Table */}
+        <div className="table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Customer Name</th>
+                <th>Contact</th>
+                <th>State</th>
+                <th>Outstanding Balance</th>
+                <th style={{ textAlign: "right" }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {customerListLoading ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: "center", padding: 24 }}>
+                    <span className="btn-spinner" style={{ borderColor: "var(--primary)" }} /> Loading...
+                  </td>
+                </tr>
+              ) : paginatedCustomers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: "center", padding: 24 }}>
+                    {customerList.length === 0
+                      ? "No customers found. Add customers from the Customers page to view their Khata Ledger."
+                      : "No customers match the selected filter."}
+                  </td>
+                </tr>
+              ) : (
+                paginatedCustomers.map((c) => (
+                  <tr key={c.id}>
+                    <td style={{ fontWeight: 600, color: "var(--text)" }}>{c.name}</td>
+                    <td>{c.contact || <span style={{ color: "var(--muted)" }}>None</span>}</td>
+                    <td>
+                      <span className="badge badge-state">{c.state}</span>
+                    </td>
+                    <td style={{ fontWeight: 600, color: (outstandingMap[c.id] ?? 0) > 0 ? "var(--danger)" : "var(--success)" }}>
+                      ₹{(outstandingMap[c.id] ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td>
+                      <div className="action-buttons" style={{ justifyContent: "flex-end" }}>
+                        <button
+                          className="btn-action"
+                          onClick={() => selectCustomerForLedger(c)}
+                          aria-label="View Khata"
+                          title="View Khata Ledger"
+                          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                        >
+                          <Eye size={14} style={{ color: "var(--primary)" }} />
+                          <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--primary)" }}>View</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="pagination-row">
+          <span>Showing {paginatedCustomers.length} of {filteredTotal} customers</span>
+          <div className="pagination-controls">
+            <button
+              className="pagination-btn"
+              disabled={customerPage === 1}
+              onClick={() => setCustomerPage((p) => p - 1)}
+            >
+              Previous
+            </button>
+            <button
+              className="pagination-btn"
+              disabled={customerPage * PAGE_SIZE >= filteredTotal}
+              onClick={() => setCustomerPage((p) => p + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ════════════════════════════════════════════════════════════════
+  // RENDER: LEDGER DETAIL VIEW (existing functionality preserved)
+  // ════════════════════════════════════════════════════════════════
   return (
     <div className="dash-section" style={{ padding: 28, animation: "fadeSlideUp var(--transition-base)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <div>
-          <span style={{ fontSize: "0.75rem", textTransform: "uppercase", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.05em" }}>Accounting</span>
-          <h2 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text)" }}>Khata Ledger Book</h2>
-        </div>
-
-        {/* Customer Selector Dropdown */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <label style={{ fontSize: "0.85rem", fontWeight: "600", color: "var(--muted)" }}>Select Customer:</label>
-          <select
-            value={selectedCustomerId}
-            onChange={(e) => handleCustomerChange(e.target.value)}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {/* Back Button */}
+          <button
+            onClick={handleBackToList}
             style={{
-              padding: "8px 16px",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 36,
+              height: 36,
               borderRadius: 8,
               border: "1px solid var(--border)",
-              fontSize: "0.9rem",
               backgroundColor: "white",
-              fontWeight: "600",
-              minWidth: 220
+              cursor: "pointer",
+              transition: "all 0.2s ease",
             }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "var(--bg-light)";
+              e.currentTarget.style.borderColor = "var(--primary)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "white";
+              e.currentTarget.style.borderColor = "var(--border)";
+            }}
+            title="Back to Customer List"
+            aria-label="Back to Customer List"
           >
-            <option value="">-- Choose Customer --</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            <ArrowLeft size={18} color="var(--text)" />
+          </button>
+          <div>
+            <span style={{ fontSize: "0.75rem", textTransform: "uppercase", fontWeight: 700, color: "var(--primary)", letterSpacing: "0.05em" }}>Accounting</span>
+            <h2 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text)" }}>Khata Ledger Book</h2>
+          </div>
+        </div>
+
+        {/* Searchable Customer Autocomplete */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <label style={{ fontSize: "0.85rem", fontWeight: "600", color: "var(--muted)" }}>Search Customer:</label>
+          <div ref={autocompleteRef} style={{ position: "relative", minWidth: 260 }}>
+            <div style={{ position: "relative" }}>
+              <Search size={16} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--muted)", pointerEvents: "none" }} />
+              <input
+                type="text"
+                value={autocompleteQuery}
+                onChange={(e) => handleAutocompleteSearch(e.target.value)}
+                onFocus={() => {
+                  if (autocompleteQuery.trim() && autocompleteResults.length > 0) {
+                    setAutocompleteOpen(true);
+                  }
+                }}
+                placeholder="Search customer..."
+                style={{
+                  width: "100%",
+                  padding: "8px 12px 8px 34px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  fontSize: "0.9rem",
+                  fontWeight: "600",
+                  backgroundColor: "white",
+                  outline: "none",
+                  transition: "border-color 0.2s ease",
+                }}
+              />
+              {autocompleteLoading && (
+                <span
+                  className="btn-spinner"
+                  style={{
+                    position: "absolute",
+                    right: 10,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    width: 16,
+                    height: 16,
+                    borderColor: "var(--primary)",
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Autocomplete Dropdown */}
+            {autocompleteOpen && autocompleteResults.length > 0 && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 4px)",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                  zIndex: 100,
+                  maxHeight: 280,
+                  overflowY: "auto",
+                }}
+              >
+                {autocompleteResults.map((c) => (
+                  <div
+                    key={c.id}
+                    onClick={() => selectCustomerForLedger(c)}
+                    style={{
+                      padding: "10px 14px",
+                      cursor: "pointer",
+                      borderBottom: "1px solid var(--border)",
+                      transition: "background-color 0.15s ease",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = "var(--bg-light)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = "white";
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, fontSize: "0.9rem", color: "var(--text)" }}>
+                      {c.name}
+                    </div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--muted)", marginTop: 2 }}>
+                      {c.contact || "No contact"} • {c.state}
+                      {c.gstin ? ` • ${c.gstin}` : ""}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {autocompleteOpen && autocompleteResults.length === 0 && autocompleteQuery.trim() && !autocompleteLoading && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 4px)",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                  zIndex: 100,
+                  padding: "12px 14px",
+                  textAlign: "center",
+                  color: "var(--muted)",
+                  fontSize: "0.85rem",
+                }}
+              >
+                No customers found
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -304,7 +710,7 @@ export function KhataPage() {
         </div>
       )}
 
-      {selectedCustomer ? (
+      {selectedCustomer && (
         <>
           {/* Quick Stats Panel */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
@@ -633,14 +1039,6 @@ export function KhataPage() {
             </table>
           </div>
         </>
-      ) : (
-        <div style={{ padding: "60px 20px", textAlign: "center", border: "2px dashed var(--border)", borderRadius: 12, marginTop: 16 }}>
-          <Users size={48} color="var(--muted)" style={{ margin: "0 auto 16px" }} />
-          <h3 style={{ color: "var(--text)", fontWeight: 700, fontSize: "1.1rem" }}>No Customer Selected</h3>
-          <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginTop: 4 }}>
-            Please select a customer from the dropdown menu above to view their Khata Ledger Statement, filter dates, and issue adjustments.
-          </p>
-        </div>
       )}
     </div>
   );
