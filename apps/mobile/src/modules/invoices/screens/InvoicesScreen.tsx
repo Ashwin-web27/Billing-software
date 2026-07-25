@@ -57,6 +57,7 @@ import {
   type Customer,
   type Product,
   listInvoicePayments,
+  getKhataLedger,
 } from "../../auth/api";
 import { ShareModal } from "../../auth/components/ShareModal";
 import { PaymentModal } from "../../auth/components/PaymentModal";
@@ -162,13 +163,30 @@ export function InvoicesScreen({
       setOutstanding(inv.totalAmount);
       return;
     }
-    if (inv.outstandingAmount !== undefined && inv.outstandingAmount !== null) {
-      setOutstanding(inv.outstandingAmount);
+    if (inv.status === "paid") {
+      setOutstanding(0);
       return;
     }
     try {
-      const payList = await listInvoicePayments(inv.id);
-      const totalPaid = payList.reduce((sum, p) => sum + p.amount, 0);
+      let paidFromApi = 0;
+      try {
+        const payList = await listInvoicePayments(inv.id);
+        paidFromApi = payList.reduce((sum, p) => sum + (p.amount || 0), 0);
+      } catch {}
+
+      let paidFromKhata = 0;
+      try {
+        const ledger = await getKhataLedger(inv.customerId);
+        (ledger.entries || []).forEach((e) => {
+          const isInvoiceRef = e.referenceType === "invoice" && e.referenceId === inv.id;
+          const isInvoiceNote = Boolean(inv.invoiceNumber && e.notes && e.notes.includes(inv.invoiceNumber));
+          if ((isInvoiceRef || isInvoiceNote) && (e.entryType === "payment" || e.amount < 0)) {
+            paidFromKhata += Math.abs(e.amount);
+          }
+        });
+      } catch {}
+
+      const totalPaid = Math.max(paidFromApi, paidFromKhata);
       setOutstanding(Math.max(0, inv.totalAmount - totalPaid));
     } catch {
       setOutstanding(inv.totalAmount);
@@ -186,10 +204,43 @@ export function InvoicesScreen({
     setLoading(true);
     try {
       const res = await listInvoices(p, 10, s || undefined, q || undefined);
+      const mappedInvoices = await Promise.all(
+        res.data.map(async (inv) => {
+          if (inv.status === "draft" || inv.status === "paid") {
+            return { ...inv, outstandingAmount: inv.status === "paid" ? 0 : inv.totalAmount };
+          }
+          try {
+            let paidFromApi = 0;
+            try {
+              const payList = await listInvoicePayments(inv.id);
+              paidFromApi = payList.reduce((sum, p) => sum + (p.amount || 0), 0);
+            } catch {}
+
+            let paidFromKhata = 0;
+            try {
+              const ledger = await getKhataLedger(inv.customerId);
+              (ledger.entries || []).forEach((e) => {
+                const isInvoiceRef = e.referenceType === "invoice" && e.referenceId === inv.id;
+                const isInvoiceNote = Boolean(inv.invoiceNumber && e.notes && e.notes.includes(inv.invoiceNumber));
+                if ((isInvoiceRef || isInvoiceNote) && (e.entryType === "payment" || e.amount < 0)) {
+                  paidFromKhata += Math.abs(e.amount);
+                }
+              });
+            } catch {}
+
+            const totalPaid = Math.max(paidFromApi, paidFromKhata);
+            const pending = Math.max(0, inv.totalAmount - totalPaid);
+            return { ...inv, outstandingAmount: pending };
+          } catch {
+            return inv;
+          }
+        })
+      );
+
       if (append) {
-        setInvoices((prev) => [...prev, ...res.data]);
+        setInvoices((prev) => [...prev, ...mappedInvoices]);
       } else {
-        setInvoices(res.data);
+        setInvoices(mappedInvoices);
       }
       setTotal(res.meta.total);
     } catch {

@@ -20,6 +20,7 @@ import {
   applyCreditNote,
   listCreditNotes,
   listOutstandingInvoices,
+  listInvoicePayments,
   listCustomers,
   getCompanyProfile,
   type Customer,
@@ -128,7 +129,39 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       const cnList = await listCreditNotes();
       setCreditNotes(cnList.filter(cn => cn.customerId === customerId && cn.status !== "fully_applied"));
       const invList = await listOutstandingInvoices(1, 50);
-      setOutstandingInvoices(invList.data.filter(inv => inv.customerId === customerId));
+      const custInvoices = invList.data.filter(inv => inv.customerId === customerId);
+
+      const ledger = await getKhataLedger(customerId);
+      const entries = ledger.entries || [];
+
+      const updatedInvoices = await Promise.all(
+        custInvoices.map(async (inv) => {
+          let paidFromApi = 0;
+          try {
+            const payList = await listInvoicePayments(inv.id);
+            paidFromApi = payList.reduce((sum, p) => sum + (p.amount || 0), 0);
+          } catch {}
+
+          let paidFromKhata = 0;
+          entries.forEach((e) => {
+            const isInvoiceRef = e.referenceType === "invoice" && e.referenceId === inv.id;
+            const isInvoiceNote = Boolean(inv.invoiceNumber && e.notes && e.notes.includes(inv.invoiceNumber));
+            if ((isInvoiceRef || isInvoiceNote) && (e.entryType === "payment" || e.amount < 0)) {
+              paidFromKhata += Math.abs(e.amount);
+            }
+          });
+
+          const totalPaid = Math.max(paidFromApi, paidFromKhata);
+          const pending = Math.max(0, inv.totalAmount - totalPaid);
+
+          return {
+            ...inv,
+            outstandingAmount: pending,
+          };
+        })
+      );
+
+      setOutstandingInvoices(updatedInvoices.filter((inv) => (inv.outstandingAmount ?? 0) > 0.009));
     } catch {}
   };
 
