@@ -48,7 +48,8 @@ export function KhataPage() {
   const [autocompleteOpen, setAutocompleteOpen] = useState(false);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
   const autocompleteRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  //const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Ledger data
   const [entries, setEntries] = useState<KhataEntry[]>([]);
