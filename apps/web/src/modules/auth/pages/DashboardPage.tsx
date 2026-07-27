@@ -33,6 +33,7 @@ import { KhataPage } from "../../khata/KhataPage";
 import { ReportsPage } from "../../reports/ReportsPage";
 import { GSTReportsPage } from "../../gst/GSTReportsPage";
 import { EwayBillPage } from "../../eway_bill/EwayBillPage";
+import { VendorLedgerPage } from "../../vendor_ledger/VendorLedgerPage";
 
 function getRoleBadgeClass(role: string) {
   switch (role) {
@@ -87,8 +88,10 @@ export function DashboardPage() {
     }
     if (currentIsAdmin || currentPermissions.includes("vendors")) {
       available.push("vendors");
+      available.push("vendor_ledger");
       available.push("purchase_orders");
     }
+
     if (currentIsAdmin || currentPermissions.includes("products")) {
       available.push("products");
       available.push("inventory");
@@ -330,7 +333,9 @@ export function DashboardPage() {
       {activeTab === "quotations" && <QuotationsPage />}
       {activeTab === "invoices" && <InvoicesPage />}
       {activeTab === "vendors" && <VendorsPage />}
+      {activeTab === "vendor_ledger" && <VendorLedgerPage />}
       {activeTab === "purchase_orders" && <PurchaseOrdersPage />}
+
       {activeTab === "production" && <ProductionPage />}
       {activeTab === "products" && <ProductsPage />}
       {activeTab === "inventory" && <InventoryPage />}

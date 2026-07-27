@@ -18,6 +18,7 @@ from app.modules.purchase_orders.schemas import (
     PaginationMeta,
 )
 from app.modules.inventory.repository import InventoryRepository
+from app.modules.vendor_ledger.service import VendorLedgerService
 
 # ReportLab Imports for PDF Generation
 from reportlab.lib.pagesizes import letter
@@ -316,11 +317,28 @@ class PurchaseOrderService:
             po.status = "sent"
 
         # Update Payables
+        previous_outstanding = float(po.outstanding_amount)
         po.outstanding_amount = sum(
             float(item.quantity_received) * float(item.unit_price) * (1.0 + float(item.gst_rate) / 100.0)
             for item in po.items
         )
         po.remaining_amount = po.outstanding_amount - float(po.paid_amount)
+
+        # Create Vendor Ledger DEBIT entry for the incremental liability
+        incremental_liability = float(po.outstanding_amount) - previous_outstanding
+        if incremental_liability > 0:
+            VendorLedgerService.create_ledger_entry(
+                db=self.db,
+                company_id=company_id,
+                vendor_id=po.vendor_id,
+                entry_type="purchase_order",
+                amount=incremental_liability,  # Debit (positive) — increases payable
+                reference_id=po.id,
+                reference_type="purchase_order",
+                reference_number=po.po_number,
+                created_by=user_id,
+                description=f"Goods received against Purchase Order {po.po_number}"
+            )
 
         self.db.commit()
 

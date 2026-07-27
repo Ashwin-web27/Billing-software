@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { ArrowLeft, Printer, Send, PackageOpen, Edit, CircleX } from "lucide-react";
+import { ArrowLeft, Printer, Send, PackageOpen, Edit, CircleX, CreditCard } from "lucide-react";
 import { type PurchaseOrder, sendPurchaseOrder, getPoPdf } from "../auth/api";
 import { ReceiveGoodsModal } from "./ReceiveGoodsModal";
 import { CloseShortfallModal } from "./CloseShortfallModal";
+import { RecordVendorPaymentModal } from "./RecordVendorPaymentModal";
 import { useAuthStore } from "../auth/store";
 
 interface PurchaseOrderDetailProps {
@@ -14,10 +15,12 @@ interface PurchaseOrderDetailProps {
 
 export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseOrderDetailProps) {
   const [receiveModalOpen, setReceiveModalOpen] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [processing, setProcessing] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const isAdmin = useAuthStore((state) => state.session?.activeCompany?.role === "admin");
+
 
   const handleSend = async () => {
     setError(undefined);
@@ -350,10 +353,34 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
                 <span>Remaining:</span>
                 <span>₹{po.remainingAmount.toFixed(2)}</span>
               </div>
+              {po.remainingAmount > 0 && po.status !== "draft" && (
+                <button
+                  onClick={() => setPaymentModalOpen(true)}
+                  style={{
+                    width: "100%",
+                    marginTop: 12,
+                    padding: "8px 14px",
+                    borderRadius: 6,
+                    border: "none",
+                    backgroundColor: "#1E40AF",
+                    color: "white",
+                    fontWeight: 600,
+                    fontSize: "0.85rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6
+                  }}
+                >
+                  <CreditCard size={15} /> Record Payment
+                </button>
+              )}
             </div>
           </div>
         </div>
       </div>
+
 
       {/* Items Table */}
       <div
@@ -465,6 +492,17 @@ export function PurchaseOrderDetail({ po, onBack, onEdit, onRefresh }: PurchaseO
         />
       )}
       {closeModalOpen && <CloseShortfallModal po={po} onClose={() => setCloseModalOpen(false)} onSuccess={() => { setCloseModalOpen(false); onRefresh(); }} />}
+      {paymentModalOpen && (
+        <RecordVendorPaymentModal
+          po={po}
+          onClose={() => setPaymentModalOpen(false)}
+          onSuccess={() => {
+            setPaymentModalOpen(false);
+            onRefresh();
+          }}
+        />
+      )}
     </div>
   );
 }
+

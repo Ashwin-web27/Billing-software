@@ -1,5 +1,6 @@
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Search, Edit2, Trash2, X, AlertCircle, Eye } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, X, AlertCircle, Eye, BookOpen } from "lucide-react";
+
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -199,6 +200,14 @@ export function VendorsPage() {
                   <td>{v.bankDetails || <span style={{ color: "var(--muted)" }}>None</span>}</td>
                   <td>
                     <div className="action-buttons">
+                      <button
+                        className="btn-action"
+                        onClick={() => window.dispatchEvent(new CustomEvent("switch-tab", { detail: { tab: "vendor_ledger" } }))}
+                        aria-label="View Ledger"
+                        title="View Vendor Ledger"
+                      >
+                        <BookOpen size={14} style={{ color: "var(--primary)" }} />
+                      </button>
                       <button className="btn-action" onClick={() => openViewModal(v)} aria-label="View">
                         <Eye size={14} />
                       </button>
@@ -209,6 +218,7 @@ export function VendorsPage() {
                         <Trash2 size={14} />
                       </button>
                     </div>
+
                   </td>
                 </tr>
               ))
@@ -272,7 +282,7 @@ export function VendorsPage() {
                   {errors.state && <p className="form-error-text">{errors.state.message}</p>}
                 </div>
 
-                 <div className="form-group">
+                <div className="form-group">
                   <label>Contact Info (Optional)</label>
                   <div className="input-wrapper">
                     <input {...register("contact")} placeholder="Phone number or email" />

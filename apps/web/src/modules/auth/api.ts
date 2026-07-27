@@ -1111,7 +1111,75 @@ export async function getKhataLedgerPdf(customerId: string, startDate?: string, 
   return response.data;
 }
 
+// Vendor Ledger API
+// ==========================
+export interface VendorLedgerEntry {
+  id: string;
+  companyId: string;
+  vendorId: string;
+  entryType: string;
+  referenceType?: string;
+  referenceId?: string;
+  referenceNumber?: string;
+  amount: number;
+  runningBalance: number;
+  entryDate: string;
+  createdAt: string;
+}
+
+export interface VendorLedgerResponse {
+  entries: VendorLedgerEntry[];
+  openingBalance: number;
+  closingBalance: number;
+  totalDebit: number;
+  totalCredit: number;
+}
+
+export interface VendorPaymentInput {
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNumber?: string;
+  remarks?: string;
+}
+
+export interface VendorPaymentResponse {
+  id: string;
+  companyId: string;
+  purchaseOrderId: string;
+  vendorId: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNumber?: string;
+  remarks?: string;
+  createdAt: string;
+}
+
+export async function getVendorLedger(vendorId: string, startDate?: string, endDate?: string): Promise<VendorLedgerResponse> {
+  const params = new URLSearchParams();
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+  return (await client.get<VendorLedgerResponse>(`/vendor-ledger/vendor/${vendorId}?${params.toString()}`, headers())).data;
+}
+
+export async function getVendorLedgerPdf(vendorId: string, startDate?: string, endDate?: string): Promise<Blob> {
+  const params = new URLSearchParams();
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+  const response = await client.get(`/vendor-ledger/vendor/${vendorId}/pdf?${params.toString()}`, {
+    ...headers(),
+    responseType: "blob",
+  });
+  return response.data;
+}
+
+export async function recordVendorPayment(poId: string, payload: VendorPaymentInput): Promise<VendorPaymentResponse> {
+  return (await client.post<VendorPaymentResponse>(`/purchase-orders/${poId}/payments`, payload, headers())).data;
+}
+
 // ── REPORTS TYPES & APIS ─────────────────────────────────────────────
+
 export interface SalesReportRow {
   period: string;
   invoiceCount: number;

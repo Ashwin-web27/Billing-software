@@ -19,6 +19,8 @@ from app.modules.credit_notes.models import CreditNote
 from app.modules.debit_notes.models import DebitNote
 from app.modules.khata.models import KhataEntry
 from app.modules.eway_bill.models import EwayBill
+from app.modules.vendor_ledger.models import VendorLedger
+from app.modules.vendor_payments.models import VendorPayment
 
 __all__ = [
     "User",
@@ -47,4 +49,6 @@ __all__ = [
     "DebitNote",
     "KhataEntry",
     "EwayBill",
+    "VendorLedger",
+    "VendorPayment",
 ]

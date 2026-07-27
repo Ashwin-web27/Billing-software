@@ -69,10 +69,12 @@ export function DashboardLayout({
     {
       label: "PURCHASES",
       items: [
+        { id: "vendor_ledger", label: "Vendor Ledger", icon: <IndianRupee size={18} />, requiredPermission: "vendors" },
         { id: "vendors", label: "Vendors", icon: <Truck size={18} />, requiredPermission: "vendors" },
         { id: "purchase_orders", label: "Purchase Orders", icon: <FileText size={18} />, requiredPermission: "vendors" },
       ],
     },
+
     {
       label: "INVENTORY",
       items: [

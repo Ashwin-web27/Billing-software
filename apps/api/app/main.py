@@ -26,6 +26,7 @@ from app.modules.reports.router import router as reports_router
 from app.modules.gst.router import router as gst_router
 from app.modules.barcode.router import router as barcode_router
 from app.modules.eway_bill.router import router as eway_bill_router
+from app.modules.vendor_ledger.router import router as vendor_ledger_router
 
 app = FastAPI(
     title="Billing Software API",
@@ -73,6 +74,7 @@ app.include_router(reports_router)
 app.include_router(gst_router)
 app.include_router(barcode_router)
 app.include_router(eway_bill_router)
+app.include_router(vendor_ledger_router)
 
 
 @app.get("/")

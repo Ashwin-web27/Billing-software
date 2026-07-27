@@ -150,6 +150,34 @@ def get_purchase_order_pdf(
         headers={"Content-Disposition": f"attachment; filename=PO-{id}.pdf"}
     )
 
+from app.modules.vendor_payments.service import VendorPaymentService
+from app.modules.vendor_payments.schemas import VendorPaymentInput, VendorPaymentResponse
+
+
+@router.post("/{id}/payments", response_model=VendorPaymentResponse, status_code=status.HTTP_201_CREATED)
+def record_vendor_payment(
+    id: UUID,
+    payload: VendorPaymentInput,
+    current_user: CurrentUser = None,
+    db: Session = Depends(get_db),
+) -> VendorPaymentResponse:
+    po = PurchaseOrderService(db).get_purchase_order(
+        company_id=current_user.company_id,
+        po_id=id
+    )
+    payment = VendorPaymentService(db).create_payment(
+        company_id=current_user.company_id,
+        purchase_order_id=id,
+        vendor_id=po.vendor_id,
+        amount=payload.amount,
+        payment_date=payload.paymentDate,
+        payment_method=payload.paymentMethod,
+        reference_number=payload.referenceNumber,
+        remarks=payload.remarks,
+        created_by=current_user.user_id
+    )
+    return VendorPaymentResponse.model_validate(payment)
+
 
 from app.modules.vendors.router import router as vendors_router
 from app.modules.purchase_orders.models import PurchaseOrder
