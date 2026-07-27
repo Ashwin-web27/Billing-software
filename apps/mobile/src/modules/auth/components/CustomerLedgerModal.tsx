@@ -11,6 +11,7 @@ import {
   TextInput,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { BookOpen, Calendar, Plus, X } from "lucide-react-native";
 import { getKhataLedger, createCreditNote, createDebitNote, applyCreditNote, listCreditNotes, listOutstandingInvoices, listInvoicePayments, type Customer, type KhataEntry, type CreditNote, type Invoice } from "../api";
 
@@ -199,7 +200,7 @@ export function CustomerLedgerModal({ isOpen, onClose, customer }: CustomerLedge
 
   return (
     <Modal visible={isOpen} animationType="slide">
-      <View style={styles.container}>
+      <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{customer.name}'s Ledger</Text>
           <TouchableOpacity onPress={onClose} disabled={loading}>
@@ -358,7 +359,7 @@ export function CustomerLedgerModal({ isOpen, onClose, customer }: CustomerLedge
             </View>
           }
         />
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

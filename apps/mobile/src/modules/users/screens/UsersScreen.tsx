@@ -12,6 +12,7 @@ import {
   Switch,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu } from "lucide-react-native";
 import { listUsers, createUser, updateUser, deleteUser, type CompanyUser, getApiFailure } from "../../auth/api";
 
@@ -280,7 +281,7 @@ export function UsersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
       {/* Add/Edit Modal */}
       <Modal visible={modalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editingUser ? "Edit Permissions" : "Add User"}</Text>
             <TouchableOpacity onPress={() => setModalOpen(false)}>
@@ -362,7 +363,7 @@ export function UsersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               {saving ? <ActivityIndicator color="white" /> : <Text style={styles.saveButtonText}>Save User</Text>}
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

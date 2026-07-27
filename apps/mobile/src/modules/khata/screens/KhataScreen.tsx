@@ -9,9 +9,9 @@ import {
   Alert,
   TextInput,
   ScrollView,
-  SafeAreaView,
   Modal,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { BookOpen, Calendar, Menu, Users, X } from "lucide-react-native";
 import {
   getKhataLedger,
@@ -265,7 +265,7 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity onPress={onOpenMenu} style={styles.menuBtn}>
@@ -523,7 +523,7 @@ export function KhataScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
           />
         </SafeAreaView>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

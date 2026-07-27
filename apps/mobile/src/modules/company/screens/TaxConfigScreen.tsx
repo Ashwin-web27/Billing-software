@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, X, AlertCircle, Menu } from "lucide-react-native";
 import { listTaxRates, createTaxRate, updateTaxRate, type TaxRate } from "../../auth/api";
 
@@ -160,7 +161,7 @@ export function TaxConfigScreen({ onOpenMenu }: TaxConfigScreenProps) {
       />
 
       <Modal visible={taxModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Custom Tax Slab</Text>
             <TouchableOpacity onPress={() => setTaxModalOpen(false)}>
@@ -208,7 +209,7 @@ export function TaxConfigScreen({ onOpenMenu }: TaxConfigScreenProps) {
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

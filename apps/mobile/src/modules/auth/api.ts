@@ -14,8 +14,11 @@ export const getApiBaseUrl = (): string => {
       return `http://${hostIp}:8000`;
     }
   }
+  if (typeof __DEV__ !== "undefined" && !__DEV__) {
+    return "https://billingapi.lmsoftwaresolutions.com";
+  }
   return Platform.select({
-    android: "http://10.0.2.2:8000",
+    android: "http://192.168.1.13:8000",
     default: "http://localhost:8000",
   })!;
 };

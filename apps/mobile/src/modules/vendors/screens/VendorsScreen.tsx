@@ -11,6 +11,7 @@ import {
   Alert,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu, Eye } from "lucide-react-native";
 import { listVendors, createVendor, updateVendor, deleteVendor, type Vendor } from "../../auth/api";
 import { useAuthStore } from "../../auth/store";
@@ -240,7 +241,7 @@ export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       />
 
       <Modal visible={modalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editingVendor ? "Edit Vendor" : "Add Vendor"}</Text>
             <TouchableOpacity onPress={() => setModalOpen(false)}>
@@ -337,11 +338,11 @@ export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
             )}
             keyExtractor={(item) => item.key}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       <Modal visible={viewModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Vendor Details</Text>
             <TouchableOpacity onPress={() => setViewModalOpen(false)}>
@@ -389,7 +390,7 @@ export function VendorsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               </TouchableOpacity>
             </ScrollView>
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

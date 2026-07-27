@@ -11,6 +11,7 @@ import {
   Alert,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Search,
   Plus,
@@ -392,7 +393,7 @@ export function InventoryScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
       {/* Adjust Stock Modal */}
       <Modal visible={adjustModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Stock Adjustment</Text>
             <TouchableOpacity onPress={() => setAdjustModalOpen(false)}>
@@ -486,12 +487,12 @@ export function InventoryScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               )}
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Product stock details and ledger history modal */}
       <Modal visible={detailModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Product Summary</Text>
             <TouchableOpacity onPress={() => setDetailModalOpen(false)}>
@@ -556,7 +557,7 @@ export function InventoryScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               }
             />
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

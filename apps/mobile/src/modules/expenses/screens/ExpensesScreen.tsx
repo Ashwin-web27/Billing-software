@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  SafeAreaView,
 } from "react-native";
 import {
   Plus,
@@ -241,7 +240,7 @@ export function ExpensesScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const totalSum = activeExpenses.reduce((acc, e) => acc + e.amount, 0);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -646,7 +645,7 @@ export function ExpensesScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

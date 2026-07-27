@@ -4,10 +4,10 @@ import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Home,
   Package,
@@ -52,7 +52,8 @@ export function hasModulePermission(moduleKey: string, permissions: string[], is
   return false;
 }
 
-export default function App() {
+function MainApp() {
+  const insets = useSafeAreaInsets();
   const { session, loading, loadStoredSession } = useAuthStore();
   const [authScreen, setAuthScreen] = useState<"login" | "register" | "forgot_password">("login");
   
@@ -107,7 +108,8 @@ export default function App() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
+      <View style={[styles.loadingContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <StatusBar style="dark" />
         <ActivityIndicator size="large" color="#2563EB" />
         <Text style={styles.loadingText}>Initializing Ledgerly...</Text>
       </View>
@@ -129,7 +131,7 @@ export default function App() {
     };
 
     return (
-      <SafeAreaView style={styles.authContainer}>
+      <View style={[styles.authContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <StatusBar style="dark" />
         {authScreen === "login" ? (
           <LoginScreen navigation={mockNavigation} />
@@ -138,13 +140,16 @@ export default function App() {
         ) : (
           <ForgotPasswordScreen navigation={mockNavigation} />
         )}
-      </SafeAreaView>
+      </View>
     );
   }
 
+  // Calculate bottom inset for bottom navigation bar
+  const bottomInset = Math.max(insets.bottom, 8);
+
   // ── Authenticated Flow (Dashboard & Modern Bottom Tab Navigation) ──────────────
   return (
-    <SafeAreaView style={styles.appContainer}>
+    <View style={[styles.appContainer, { paddingTop: insets.top }]}>
       <StatusBar style="dark" />
       <View style={styles.mainContent}>
         {activeTab === "dashboard" && hasModulePermission("dashboard", permissions, isAdmin) && (
@@ -243,7 +248,7 @@ export default function App() {
       </View>
 
       {/* Bottom Tab Bar */}
-      <View style={styles.tabBar}>
+      <View style={[styles.tabBar, { paddingBottom: bottomInset, height: 52 + bottomInset }]}>
         {(isAdmin || permissions.includes("dashboard")) && (
           <TouchableOpacity
             style={[styles.tabItem, activeTab === "dashboard" && styles.tabItemActive]}
@@ -296,7 +301,15 @@ export default function App() {
           <Text style={[styles.tabLabel, activeTab === "more" && styles.tabLabelActive]}>More</Text>
         </TouchableOpacity>
       </View>
-    </SafeAreaView>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <MainApp />
+    </SafeAreaProvider>
   );
 }
 
@@ -326,19 +339,18 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: "row",
-    height: 60,
     borderTopWidth: 1,
     borderTopColor: "#E2E8F0",
     backgroundColor: "white",
     alignItems: "center",
     justifyContent: "space-around",
-    paddingBottom: 8,
+    paddingTop: 4,
   },
   tabItem: {
     alignItems: "center",
     justifyContent: "center",
     flex: 1,
-    paddingTop: 6,
+    paddingTop: 2,
   },
   tabItemActive: {},
   tabLabel: {

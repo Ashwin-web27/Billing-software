@@ -11,6 +11,7 @@ import {
   Alert,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Menu, Eye } from "lucide-react-native";
 import { listCustomers, createCustomer, updateCustomer, deleteCustomer, type Customer } from "../../auth/api";
 import { ShareModal } from "../../auth/components/ShareModal";
@@ -324,7 +325,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
       {/* ADD/EDIT MODAL */}
       <Modal visible={modalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editingCustomer ? "Edit Customer" : "Add Customer"}</Text>
             <TouchableOpacity onPress={() => setModalOpen(false)}>
@@ -454,12 +455,12 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
             )}
             keyExtractor={(item) => item.key}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* VIEW MODAL */}
       <Modal visible={viewModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Customer Details</Text>
             <TouchableOpacity onPress={() => setViewModalOpen(false)}>
@@ -567,7 +568,7 @@ export function CustomersScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               </TouchableOpacity>
             </ScrollView>
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {shareModalOpen && viewingCustomer && (

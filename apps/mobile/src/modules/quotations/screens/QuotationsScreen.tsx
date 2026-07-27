@@ -11,8 +11,8 @@ import {
   Alert,
   ScrollView,
   Platform,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Plus,
   Search,
@@ -633,7 +633,7 @@ export function QuotationsScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       {/* Header bar for List view */}
       {view === "list" && (
         <View style={styles.header}>
@@ -1130,7 +1130,7 @@ export function QuotationsScreen({
 
       {/* Barcode Scanner Modal (Identical implementation as Product & Invoice modules) */}
       <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
-        <View style={styles.scannerFullScreen}>
+        <SafeAreaView style={styles.scannerFullScreen}>
           <View style={styles.scannerHeader}>
             <View style={styles.scannerTitleRow}>
               <Scan color="#2563EB" size={20} style={{ marginRight: 6 }} />
@@ -1220,7 +1220,7 @@ export function QuotationsScreen({
               <Text style={styles.applyBtnText}>Apply</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Product Lookup Modal */}
@@ -1338,7 +1338,7 @@ export function QuotationsScreen({
           documentId={selectedQuotation.id}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

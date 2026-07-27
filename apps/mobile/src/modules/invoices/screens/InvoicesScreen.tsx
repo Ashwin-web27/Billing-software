@@ -11,8 +11,8 @@ import {
   Alert,
   ScrollView,
   Platform,
-  SafeAreaView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Plus,
   Search,
@@ -718,7 +718,7 @@ export function InvoicesScreen({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       {/* Header bar for List view */}
       {view === "list" && (
         <View style={styles.header}>
@@ -1177,7 +1177,7 @@ export function InvoicesScreen({
 
       {/* Barcode Scanner Modal (Identical implementation as Product module) */}
       <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
-        <View style={styles.scannerFullScreen}>
+        <SafeAreaView style={styles.scannerFullScreen}>
           {/* Header */}
           <View style={styles.scannerHeader}>
             <View style={styles.scannerTitleRow}>
@@ -1271,7 +1271,7 @@ export function InvoicesScreen({
               <Text style={styles.applyBtnText}>Apply</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Product Lookup Modal */}
@@ -1420,7 +1420,7 @@ export function InvoicesScreen({
           }}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

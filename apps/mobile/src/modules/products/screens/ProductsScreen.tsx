@@ -13,6 +13,7 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Search, Edit2, Trash2, X, AlertCircle, Barcode, Menu, Eye, Scan, Check, Camera } from "lucide-react-native";
 import { listProducts, createProduct, updateProduct, deleteProduct, getBarcodeUrl, listTaxRates, type Product, type TaxRate } from "../../auth/api";
 import { useAuthStore } from "../../auth/store";
@@ -296,7 +297,7 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
       />
 
       <Modal visible={modalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editingProduct ? "Edit Product" : "Add Product"}</Text>
             <TouchableOpacity onPress={() => setModalOpen(false)}>
@@ -464,11 +465,11 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
             )}
             keyExtractor={(item) => item.key}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       <Modal visible={viewModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Product Details</Text>
             <TouchableOpacity onPress={() => setViewModalOpen(false)}>
@@ -538,7 +539,7 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               </TouchableOpacity>
             </ScrollView>
           )}
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {barcodeViewProduct && (
@@ -567,7 +568,7 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
       {/* Barcode Scanner Modal */}
       <Modal visible={scanModalOpen} animationType="slide" transparent={false}>
-        <View style={styles.scannerFullScreen}>
+        <SafeAreaView style={styles.scannerFullScreen}>
           {/* Header */}
           <View style={styles.scannerHeader}>
             <View style={styles.scannerTitleRow}>
@@ -670,7 +671,7 @@ export function ProductsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
               <Text style={styles.applyBtnText}>Apply</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );

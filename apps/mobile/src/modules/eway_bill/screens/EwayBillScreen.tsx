@@ -11,6 +11,7 @@ import {
   Alert,
   Platform,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Plus, Search, X, AlertCircle, Truck, Menu, Calendar, ShieldAlert } from "lucide-react-native";
 import {
   listEwayBills,
@@ -346,7 +347,7 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
 
       {/* GENERATE E-WAY BILL MODAL */}
       <Modal visible={createModalOpen} animationType="slide">
-        <View style={styles.modalContainer}>
+        <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Generate E-Way Bill</Text>
             <TouchableOpacity onPress={() => setCreateModalOpen(false)}>
@@ -462,7 +463,7 @@ export function EwayBillScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
             )}
             keyExtractor={(item) => item.key}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* CANCEL MODAL */}
