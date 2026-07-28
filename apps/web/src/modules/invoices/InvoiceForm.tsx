@@ -49,10 +49,16 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
   const [notes, setNotes] = useState<string>("");
   const [lineItems, setLineItems] = useState<FormLineItem[]>([]);
 
-  // Product Search State
+  // Product Picker State
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [totalProductCount, setTotalProductCount] = useState(0);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const searchInputRef = { current: null as HTMLInputElement | null };
 
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +76,16 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
           setPlaceOfSupply(profile.state);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
+
+    // Preload products to decide quick-add vs search mode
+    listProducts(1, 10)
+      .then((res) => {
+        setAllProducts(res.data);
+        setTotalProductCount(res.meta.total);
+        setProductsLoaded(true);
+      })
+      .catch(() => { });
 
     if (invoice) {
       setSelectedCustomerId(invoice.customerId);
@@ -102,20 +117,33 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
     }
   }, [selectedCustomerId, customers, invoice]);
 
-  // Product Search
-  const handleProductSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
-    setSearchLoading(true);
-    try {
-      const res = await listProducts(1, 20, searchQuery);
-      setSearchResults(res.data);
-    } catch {
-      setError("Product search failed.");
-    } finally {
-      setSearchLoading(false);
+  // Live search with debounce
+  useEffect(() => {
+    if (totalProductCount <= 10) return; // no search needed, we already have all products
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      return;
     }
-  };
+    const debounceTimer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await listProducts(1, 15, searchQuery.trim());
+        setSearchResults(res.data);
+        setShowDropdown(true);
+        setHighlightedIdx(-1);
+      } catch {
+        setError("Product search failed.");
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(debounceTimer);
+  }, [searchQuery, totalProductCount]);
+
+  // Check if product is already added
+  const isProductAdded = (productId: string) =>
+    lineItems.some((item) => item.productId === productId);
 
   const addProductToInvoice = (product: Product) => {
     if (!product.hsnSacCode || !product.hsnSacCode.trim()) {
@@ -123,7 +151,7 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
       return;
     }
 
-    if (lineItems.some((item) => item.productId === product.id)) {
+    if (isProductAdded(product.id)) {
       setError(`Product '${product.name}' is already added.`);
       return;
     }
@@ -141,8 +169,37 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
     };
 
     setLineItems((prev) => [...prev, newItem]);
+    setSearchQuery("");
+    setSearchResults([]);
+    setShowDropdown(false);
     setError(undefined);
   };
+
+  // Keyboard navigation for search dropdown
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (!showDropdown || searchResults.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.min(prev + 1, searchResults.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.max(prev - 1, 0));
+    } else if (e.key === "Enter" && highlightedIdx >= 0) {
+      e.preventDefault();
+      addProductToInvoice(searchResults[highlightedIdx]);
+    } else if (e.key === "Escape") {
+      setShowDropdown(false);
+    }
+  };
+
+  // For quick-add mode: filter allProducts by local search
+  const quickAddFilteredProducts = searchQuery.trim()
+    ? allProducts.filter((p) =>
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.barcode && p.barcode.includes(searchQuery))
+    )
+    : allProducts;
 
   const removeLineItem = (index: number) => {
     setLineItems((prev) => prev.filter((_, i) => i !== index));
@@ -171,23 +228,25 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
 
   // Real-time calculations
   const isIntrastate = placeOfSupply.toLowerCase().trim() === companyState.toLowerCase().trim();
-  
+
   let subtotal = 0;
   let totalTax = 0;
   let totalDiscount = 0;
 
   const calculatedItems = lineItems.map((item) => {
     const gross = item.quantity * item.unitPrice;
-    const tax = gross * (item.gstRate / 100);
-    const total = gross + tax; // Line total = (qty * unit_price) + tax_amount
+    const taxableVal = gross - item.discount;       // discount reduces taxable base
+    const tax = taxableVal * (item.gstRate / 100);   // GST on taxable value, not full gross
+    const total = taxableVal + tax;                  // line total includes discount
 
-    subtotal += gross;
+    subtotal += taxableVal;                          // subtotal = Σ taxable values
     totalTax += tax;
     totalDiscount += item.discount;
 
     return {
       ...item,
-      taxable: gross,
+      gross,
+      taxable: taxableVal,
       tax,
       total,
     };
@@ -196,7 +255,7 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
   const cgst = isIntrastate ? totalTax / 2 : 0;
   const sgst = isIntrastate ? totalTax / 2 : 0;
   const igst = !isIntrastate ? totalTax : 0;
-  const grandTotal = (subtotal + totalTax) - totalDiscount; // Invoice total = SUM(line totals) - discount
+  const grandTotal = subtotal + cgst + sgst + igst;  // subtotal already net of discounts
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,55 +388,211 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
           </div>
         </div>
 
-        {/* Product Search Section */}
+        {/* Product Picker Section */}
         <div style={{ backgroundColor: "#F8FAFC", padding: 24, borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", marginBottom: 28 }}>
-          <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text)", marginBottom: 12 }}>Add Line Items</h3>
-          
-          <div className="search-row" style={{ display: "flex", gap: 12, marginBottom: 0 }}>
-            <div className="search-wrapper" style={{ flex: 1 }}>
-              <span className="search-icon">
-                <Search size={16} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text)", margin: 0 }}>Add Line Items</h3>
+            {productsLoaded && (
+              <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                {totalProductCount} product{totalProductCount !== 1 ? "s" : ""} available
               </span>
-              <input
-                type="text"
-                placeholder="Search products by barcode, SKU, or name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleProductSearch(e); }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleProductSearch}
-              disabled={searchLoading}
-              className="auth-btn auth-btn-secondary"
-              style={{ width: "auto", height: 40, padding: "0 20px" }}
-            >
-              {searchLoading ? "Searching..." : "Search"}
-            </button>
+            )}
           </div>
 
-          {searchResults.length > 0 && (
-            <div style={{ backgroundColor: "white", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", maxHeight: 200, overflowY: "auto", marginTop: 12, boxShadow: "var(--shadow-sm)" }}>
-              {searchResults.map((product) => (
-                <div
-                  key={product.id}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid #F1F5F9" }}
-                >
-                  <div>
-                    <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--text)" }}>{product.name}</span>
-                    <span style={{ fontSize: "0.75rem", color: "var(--muted)", marginLeft: 8 }}>(SKU: {product.sku})</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => addProductToInvoice(product)}
-                    className="auth-btn auth-btn-secondary"
-                    style={{ width: "auto", height: 30, padding: "0 12px", fontSize: "0.75rem" }}
-                  >
-                    Add
-                  </button>
+          {/* Quick-add mode: ≤10 products — show cards directly */}
+          {productsLoaded && totalProductCount <= 10 ? (
+            <>
+              {/* Optional filter for quick-add */}
+              {allProducts.length > 3 && (
+                <div style={{ position: "relative", marginBottom: 14 }}>
+                  <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--muted)", pointerEvents: "none" }} />
+                  <input
+                    type="text"
+                    placeholder="Filter products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    style={{
+                      width: "100%",
+                      height: 38,
+                      paddingLeft: 36,
+                      paddingRight: 14,
+                      border: "1.5px solid var(--border)",
+                      borderRadius: "var(--radius-md)",
+                      fontSize: "0.85rem",
+                      backgroundColor: "white",
+                      color: "var(--text)",
+                      outline: "none",
+                    }}
+                  />
                 </div>
-              ))}
+              )}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 10 }}>
+                {quickAddFilteredProducts.map((product) => {
+                  const added = isProductAdded(product.id);
+                  return (
+                    <button
+                      key={product.id}
+                      type="button"
+                      onClick={() => !added && addProductToInvoice(product)}
+                      disabled={added}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        padding: "12px 14px",
+                        border: added ? "1.5px solid #10B981" : "1.5px solid var(--border)",
+                        borderRadius: "var(--radius-md)",
+                        backgroundColor: added ? "#F0FDF4" : "white",
+                        cursor: added ? "default" : "pointer",
+                        textAlign: "left",
+                        opacity: added ? 0.7 : 1,
+                        transition: "all 0.15s ease",
+                        position: "relative",
+                      }}
+                      onMouseEnter={(e) => { if (!added) { e.currentTarget.style.borderColor = "var(--primary)"; e.currentTarget.style.backgroundColor = "#EFF6FF"; } }}
+                      onMouseLeave={(e) => { if (!added) { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.backgroundColor = "white"; } }}
+                    >
+                      {added && (
+                        <span style={{ position: "absolute", top: 6, right: 8, fontSize: "0.7rem", color: "#10B981", fontWeight: 700 }}>✓ Added</span>
+                      )}
+                      <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text)", lineHeight: 1.3 }}>{product.name}</span>
+                      <span style={{ fontSize: "0.72rem", color: "var(--muted)" }}>SKU: {product.sku} · {product.unitOfMeasure}</span>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--primary)", marginTop: 2 }}>₹{product.sellingPrice?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </button>
+                  );
+                })}
+                {quickAddFilteredProducts.length === 0 && (
+                  <div style={{ gridColumn: "1 / -1", padding: 16, textAlign: "center", color: "var(--muted)", fontSize: "0.85rem" }}>
+                    No products match "{searchQuery}"
+                  </div>
+                )}
+              </div>
+            </>
+          ) : productsLoaded ? (
+            /* Search mode: >10 products — combobox with dropdown */
+            <div style={{ position: "relative" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={16} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--muted)", pointerEvents: "none" }} />
+                <input
+                  ref={(el) => { searchInputRef.current = el; }}
+                  type="text"
+                  placeholder="Type to search products by name, SKU, or barcode..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => { if (searchResults.length > 0) setShowDropdown(true); }}
+                  onKeyDown={handleSearchKeyDown}
+                  autoComplete="off"
+                  style={{
+                    width: "100%",
+                    height: 44,
+                    paddingLeft: 40,
+                    paddingRight: searchLoading ? 40 : 14,
+                    border: "1.5px solid var(--border)",
+                    borderRadius: showDropdown ? "var(--radius-md) var(--radius-md) 0 0" : "var(--radius-md)",
+                    fontSize: "0.9rem",
+                    backgroundColor: "white",
+                    color: "var(--text)",
+                    outline: "none",
+                    transition: "border-color 0.15s",
+                  }}
+                  onBlur={() => { setTimeout(() => setShowDropdown(false), 200); }}
+                />
+                {searchLoading && (
+                  <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: "0.75rem", color: "var(--muted)" }}>
+                    Searching...
+                  </span>
+                )}
+              </div>
+
+              {/* Floating dropdown results */}
+              {showDropdown && searchResults.length > 0 && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1.5px solid var(--border)",
+                  borderTop: "none",
+                  borderRadius: "0 0 var(--radius-md) var(--radius-md)",
+                  maxHeight: 260,
+                  overflowY: "auto",
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  {searchResults.map((product, idx) => {
+                    const added = isProductAdded(product.id);
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() => !added && addProductToInvoice(product)}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "10px 16px",
+                          cursor: added ? "default" : "pointer",
+                          backgroundColor: idx === highlightedIdx ? "#EFF6FF" : added ? "#F9FAFB" : "white",
+                          borderBottom: "1px solid #F1F5F9",
+                          opacity: added ? 0.55 : 1,
+                          transition: "background-color 0.1s",
+                        }}
+                        onMouseEnter={() => setHighlightedIdx(idx)}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text)" }}>{product.name}</div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 2 }}>
+                            SKU: {product.sku} · {product.unitOfMeasure} · GST {product.gstRate}%
+                          </div>
+                        </div>
+                        <div style={{ textAlign: "right", marginLeft: 12, flexShrink: 0 }}>
+                          {added ? (
+                            <span style={{ fontSize: "0.75rem", color: "#10B981", fontWeight: 600 }}>✓ Added</span>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--primary)" }}>₹{product.sellingPrice?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
+                              <div style={{ fontSize: "0.65rem", color: "var(--muted)", marginTop: 1 }}>
+                                <Plus size={10} style={{ verticalAlign: "middle" }} /> Add
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Empty state when searching */}
+              {showDropdown && searchResults.length === 0 && searchQuery.trim() && !searchLoading && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1.5px solid var(--border)",
+                  borderTop: "none",
+                  borderRadius: "0 0 var(--radius-md) var(--radius-md)",
+                  padding: "20px 16px",
+                  textAlign: "center",
+                  color: "var(--muted)",
+                  fontSize: "0.85rem",
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  No products found for "{searchQuery}"
+                </div>
+              )}
+
+              <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 6, paddingLeft: 2 }}>
+                Start typing to search · Use ↑↓ to navigate · Enter to add
+              </div>
+            </div>
+          ) : (
+            /* Loading state */
+            <div style={{ padding: 20, textAlign: "center", color: "var(--muted)", fontSize: "0.85rem" }}>
+              Loading products...
             </div>
           )}
         </div>
@@ -388,10 +603,11 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
             <thead>
               <tr>
                 <th>Product</th>
-                <th style={{ textAlign: "center", width: 90 }}>Qty</th>
-                <th style={{ textAlign: "right", width: 140 }}>Price (₹)</th>
-                <th style={{ textAlign: "right", width: 120 }}>Disc (₹)</th>
-                <th style={{ textAlign: "center", width: 80 }}>GST %</th>
+                <th style={{ textAlign: "center", width: 80 }}>Qty</th>
+                <th style={{ textAlign: "right", width: 120 }}>Price (₹)</th>
+                <th style={{ textAlign: "right", width: 100 }}>Disc (₹)</th>
+                <th style={{ textAlign: "center", width: 70 }}>GST %</th>
+                <th style={{ textAlign: "right", width: 120 }}>Gross (₹)</th>
                 <th style={{ textAlign: "right", width: 130 }}>Total (₹)</th>
                 <th style={{ width: 50, textAlign: "center" }}></th>
               </tr>
@@ -399,7 +615,7 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
             <tbody>
               {calculatedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
+                  <td colSpan={8} style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
                     No products added yet. Use the search panel above to select and insert items.
                   </td>
                 </tr>
@@ -473,6 +689,9 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
                     <td style={{ textAlign: "center", fontWeight: 600, color: "var(--text-secondary)" }}>
                       {item.gstRate}%
                     </td>
+                    <td style={{ textAlign: "right", fontWeight: 600, color: "var(--text-secondary)" }}>
+                      ₹{item.gross.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--text)" }}>
                       ₹{item.total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
@@ -522,17 +741,29 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
               Totals Summary
             </h4>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: "0.875rem" }}>
+              {/* Gross total (before any discounts) */}
               <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
-                <span>Subtotal (Taxable):</span>
-                <span style={{ fontWeight: 600 }}>₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
-                <span>Total Item Discount:</span>
-                <span style={{ fontWeight: 600, color: "#10B981" }}>-₹{totalDiscount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span>Gross Total:</span>
+                <span style={{ fontWeight: 600 }}>₹{(subtotal + totalDiscount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
 
-              <hr style={{ border: "none", borderTop: "1px solid #E2E8F0", margin: "4px 0" }} />
+              {/* Only show discount row when there's actually a discount */}
+              {totalDiscount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#10B981", fontSize: "0.8rem" }}>
+                  <span>Less: Item Discounts</span>
+                  <span style={{ fontWeight: 600 }}>−₹{totalDiscount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                </div>
+              )}
 
+              {/* Taxable value = gross - discounts */}
+              <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text)", borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
+                <span style={{ fontWeight: 600 }}>Taxable Value:</span>
+                <span style={{ fontWeight: 700 }}>₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              </div>
+
+              <hr style={{ border: "none", borderTop: "1px solid #E2E8F0", margin: "2px 0" }} />
+
+              {/* Tax breakdown */}
               {isIntrastate ? (
                 <>
                   <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)", fontSize: "0.8rem" }}>
@@ -552,10 +783,11 @@ export function InvoiceForm({ invoice, onCancel, onSave }: InvoiceFormProps) {
               )}
 
               <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
-                <span>Total Tax Amount:</span>
+                <span>Total Tax:</span>
                 <span style={{ fontWeight: 600 }}>₹{totalTax.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
 
+              {/* Grand Total */}
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: "1.05rem", color: "var(--text)", borderTop: "1.5px solid var(--border)", paddingTop: 12, marginTop: 6 }}>
                 <span>Grand Total:</span>
                 <span style={{ color: "var(--primary)" }}>₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>

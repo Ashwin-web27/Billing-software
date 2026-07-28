@@ -579,14 +579,18 @@ class InvoiceService:
             price = float(p_item.unit_price)
             disc = float(p_item.discount)
 
-            # Line total calculation based on rule:
-            # Line total = (qty * unit_price) + tax_amount
-            # where tax is calculated per line item
+            # Subtract discount from gross value BEFORE computing GST.
+            # GST must be levied on the taxable value (gross - discount), not
+            # the full gross.  This is a GST compliance requirement.
             gross_val = qty * price
-            tax_amt = gross_val * (float(product.gst_rate) / 100)
-            item_tot = gross_val + tax_amt
+            taxable_val = gross_val - disc          # ← discount reduces taxable base
+            tax_amt = taxable_val * (float(product.gst_rate) / 100)
 
-            subtotal += gross_val
+            # Per-item total now includes the discount reduction so
+            # that SUM(item.total) == invoice.total_amount (reconcilable).
+            item_tot = taxable_val + tax_amt
+
+            subtotal += taxable_val                 
             total_tax += tax_amt
             discount_total += disc
 
@@ -604,9 +608,8 @@ class InvoiceService:
         sgst = round(total_tax / 2, 2) if is_intrastate else 0.00
         igst = round(total_tax, 2) if not is_intrastate else 0.00
 
-        # Invoice total = SUM(line totals) - discount
-        # total_amount = (subtotal + total_tax) - discount_total
-        total_amount = subtotal + cgst + sgst + igst - discount_total
+        # Invoice total = subtotal (already net of discounts) + tax
+        total_amount = subtotal + cgst + sgst + igst
 
         return items_data, {
             "subtotal": round(subtotal, 2),
