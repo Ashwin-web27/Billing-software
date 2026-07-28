@@ -63,16 +63,16 @@ def export_gst(
 ):
     service = GSTService(db)
     if format == "pdf":
-        pdf_bytes = service.export_gst_pdf(current_user.company_id, report_type, filters)
+        pdf_bytes, filename = service.export_gst_pdf(current_user.company_id, report_type, filters)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename={report_type}_report.pdf"}
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
     else:
-        csv_bytes = service.export_gst_csv(current_user.company_id, report_type, filters)
+        csv_bytes, filename = service.export_gst_csv(current_user.company_id, report_type, filters)
         return Response(
             content=csv_bytes,
             media_type="text/csv",
-            headers={"Content-Disposition": f"attachment; filename={report_type}_report.csv"}
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
         )

@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime, UTC
+from datetime import datetime, timezone
+UTC = timezone.utc
 from uuid import UUID
 from fastapi import HTTPException, status
 
@@ -338,7 +339,11 @@ class GSTService:
             netTotalLiability=net_total
         )
 
-    def export_gst_csv(self, company_id: UUID, report_type: str, filters: GSTFilters) -> bytes:
+    def export_gst_csv(self, company_id: UUID, report_type: str, filters: GSTFilters | None = None) -> tuple[bytes, str]:
+        if filters is None:
+            filters = GSTFilters()
+        if report_type not in ["gstr1", "gstr2", "hsn"]:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid report type '{report_type}'.")
         output = io.StringIO()
         writer = csv.writer(output)
 
@@ -412,9 +417,14 @@ class GSTService:
             writer.writerow([])
             writer.writerow(["TOTALS", "", "", res.summary["total_quantity"], "", res.summary["total_taxable_value"], res.summary["total_cgst"], res.summary["total_sgst"], res.summary["total_igst"], res.summary["total_amount"]])
 
-        return output.getvalue().encode("utf-8")
+        filename = f"{report_type}_report.csv" if report_type != "hsn" else "hsn_summary.csv"
+        return output.getvalue().encode("utf-8"), filename
 
-    def export_gst_pdf(self, company_id: UUID, report_type: str, filters: GSTFilters) -> bytes:
+    def export_gst_pdf(self, company_id: UUID, report_type: str, filters: GSTFilters | None = None) -> tuple[bytes, str]:
+        if filters is None:
+            filters = GSTFilters()
+        if report_type not in ["gstr1", "gstr2", "hsn"]:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid report type '{report_type}'.")
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
         styles = getSampleStyleSheet()
@@ -556,4 +566,5 @@ class GSTService:
         doc.build(story)
         pdf_bytes = buffer.getvalue()
         buffer.close()
-        return pdf_bytes
+        filename = f"{report_type}_report.pdf" if report_type != "hsn" else "hsn_summary.pdf"
+        return pdf_bytes, filename

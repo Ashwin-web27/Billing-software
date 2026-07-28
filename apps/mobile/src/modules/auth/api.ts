@@ -1572,6 +1572,21 @@ export async function getGstSummary(filters: { startDate?: string; endDate?: str
   return res.data;
 }
 
+export function getGstExportUrl(
+  reportType: "gstr1" | "gstr2" | "hsn",
+  format: "csv" | "pdf",
+  filters: { startDate?: string; endDate?: string }
+): string {
+  const baseUrl = client.defaults.baseURL ?? "http://localhost:8000";
+  const token = useAuthStore.getState().session?.accessToken;
+  const params = new URLSearchParams();
+  if (filters.startDate) params.append("startDate", filters.startDate);
+  if (filters.endDate) params.append("endDate", filters.endDate);
+  params.append("format", format);
+  if (token) params.append("token", token);
+  return `${baseUrl}/gst/export/${reportType}?${params.toString()}`;
+}
+
 export async function downloadGstFile(
   reportType: "gstr1" | "gstr2" | "hsn",
   format: "csv" | "pdf",

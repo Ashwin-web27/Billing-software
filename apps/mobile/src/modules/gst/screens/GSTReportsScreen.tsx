@@ -8,6 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Linking,
 } from "react-native";
 import {
   Menu,
@@ -33,6 +34,7 @@ import {
   getHsnSummary,
   getGstSummary,
   downloadGstFile,
+  getGstExportUrl,
   type GSTR1Response,
   type GSTR2Response,
   type HSNSummaryResponse,
@@ -93,11 +95,17 @@ export function GSTReportsScreen({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const handleExport = async (reportType: "gstr1" | "gstr2" | "hsn", format: "csv" | "pdf") => {
     try {
       const filters = {
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
+        startDate: startDate ? new Date(startDate).toISOString() : undefined,
+        endDate: endDate ? new Date(endDate + "T23:59:59").toISOString() : undefined,
       };
-      await downloadGstFile(reportType, format, filters);
-      Alert.alert("Success", `${reportType.toUpperCase()} ${format.toUpperCase()} downloaded successfully.`);
+      const exportUrl = getGstExportUrl(reportType, format, filters);
+      const canOpen = await Linking.canOpenURL(exportUrl);
+      if (canOpen) {
+        await Linking.openURL(exportUrl);
+      } else {
+        await downloadGstFile(reportType, format, filters);
+        Alert.alert("Success", `${reportType.toUpperCase()} ${format.toUpperCase()} generated successfully.`);
+      }
     } catch {
       Alert.alert("Error", `Failed to download ${reportType.toUpperCase()} ${format.toUpperCase()}.`);
     }
