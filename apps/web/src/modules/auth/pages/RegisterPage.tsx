@@ -28,12 +28,24 @@ import { AuthButton } from "../components/AuthButton";
 import { StepIndicator } from "../components/StepIndicator";
 import { OtpInput } from "../components/OtpInput";
 
+const INDIAN_STATES = [
+  "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
+  "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
+  "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
+  "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
+  "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+  "Uttar Pradesh", "Uttarakhand", "West Bengal",
+  "Andaman and Nicobar Islands", "Chandigarh",
+  "Dadra and Nagar Haveli and Daman and Diu", "Delhi",
+  "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry",
+] as const;
+
 const STEPS = ["Personal", "Business", "Review", "Verify"];
 
 // Fields validated per step before allowing "Next"
 const STEP_FIELDS: (keyof RegisterFormValues)[][] = [
-  ["owner_name", "email", "password"],         // Step 0
-  ["company_name", "company_state"],            // Step 1
+  ["owner_name", "email", "password", "phone"], // Step 0
+  ["company_name", "company_gstin", "company_state"], // Step 1
   [],                                           // Step 2 (review — no new validation)
   [],                                           // Step 3 (OTP — separate flow)
 ];
@@ -223,13 +235,28 @@ export function RegisterPage() {
               error={errors.company_gstin?.message}
               registration={field("company_gstin")}
             />
-            <FormInput
-              label="Business state"
-              icon={<MapPin size={18} />}
-              placeholder="e.g. Maharashtra"
-              error={errors.company_state?.message}
-              registration={field("company_state")}
-            />
+            <div className="form-group">
+              <label>Business state</label>
+              <div className={`input-wrapper ${errors.company_state ? "input-error" : ""}`}>
+                <span className="input-icon"><MapPin size={18} /></span>
+                <select
+                  aria-label="Business state"
+                  aria-invalid={!!errors.company_state}
+                  {...field("company_state")}
+                >
+                  <option value="">Select a state…</option>
+                  {INDIAN_STATES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              {errors.company_state && (
+                <p className="form-error-text" role="alert">
+                  <AlertCircle />
+                  {errors.company_state.message}
+                </p>
+              )}
+            </div>
 
             <div className="step-buttons">
               <AuthButton type="button" variant="back" onClick={goBack}>

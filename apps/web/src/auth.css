@@ -280,7 +280,8 @@ a:hover { color: var(--primary-dark); }
   z-index: 1;
 }
 .input-wrapper .input-icon svg { width: 18px; height: 18px; }
-.input-wrapper input {
+.input-wrapper input,
+.input-wrapper select {
   width: 100%;
   height: 48px;
   padding: 0 14px 0 42px;
@@ -292,13 +293,24 @@ a:hover { color: var(--primary-dark); }
   transition: all var(--transition-fast);
   outline: none;
 }
+.input-wrapper select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 40px;
+}
 .input-wrapper input::placeholder {
   color: #94A3B8;
 }
-.input-wrapper input:hover {
+.input-wrapper input:hover,
+.input-wrapper select:hover {
   border-color: var(--border-hover);
 }
-.input-wrapper input:focus {
+.input-wrapper input:focus,
+.input-wrapper select:focus {
   border-color: var(--primary);
   box-shadow: var(--shadow-focus);
 }
@@ -326,13 +338,16 @@ a:hover { color: var(--primary-dark); }
 .input-wrapper .input-icon-right svg { width: 18px; height: 18px; }
 
 /* Validation states */
-.input-wrapper.input-error input {
+.input-wrapper.input-error input,
+.input-wrapper.input-error select {
   border-color: var(--danger);
 }
-.input-wrapper.input-error input:focus {
+.input-wrapper.input-error input:focus,
+.input-wrapper.input-error select:focus {
   box-shadow: 0 0 0 3px rgba(239,68,68,0.12);
 }
-.input-wrapper.input-success input {
+.input-wrapper.input-success input,
+.input-wrapper.input-success select {
   border-color: var(--success);
 }
 .form-error-text {
