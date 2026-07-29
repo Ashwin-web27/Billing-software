@@ -45,10 +45,16 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
   const [notes, setNotes] = useState<string>("");
   const [lineItems, setLineItems] = useState<FormLineItem[]>([]);
 
-  // Product Search State
+  // Product Picker State
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [totalProductCount, setTotalProductCount] = useState(0);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const searchInputRef = { current: null as HTMLInputElement | null };
 
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -66,7 +72,16 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
           setPlaceOfSupply(profile.state);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
+
+    // Preload products to decide quick-add vs search mode
+    listProducts(1, 10)
+      .then((res) => {
+        setAllProducts(res.data);
+        setTotalProductCount(res.meta.total);
+        setProductsLoaded(true);
+      })
+      .catch(() => { });
 
     if (editingQuotation) {
       setSelectedCustomerId(editingQuotation.customerId);
@@ -98,23 +113,35 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
     }
   }, [selectedCustomerId, customers, editingQuotation]);
 
-  // Product Search
-  const handleProductSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
-    setSearchLoading(true);
-    try {
-      const res = await listProducts(1, 20, searchQuery);
-      setSearchResults(res.data);
-    } catch {
-      setError("Product search failed.");
-    } finally {
-      setSearchLoading(false);
+  // Live search with debounce
+  useEffect(() => {
+    if (totalProductCount <= 10) return; // no search needed, we already have all products
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      return;
     }
-  };
+    const debounceTimer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await listProducts(1, 15, searchQuery.trim());
+        setSearchResults(res.data);
+        setShowDropdown(true);
+        setHighlightedIdx(-1);
+      } catch {
+        setError("Product search failed.");
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(debounceTimer);
+  }, [searchQuery, totalProductCount]);
+
+  const isProductAdded = (productId: string) =>
+    lineItems.some((item) => item.productId === productId);
 
   const addProductToQuotation = (product: Product) => {
-    if (lineItems.some((item) => item.productId === product.id)) {
+    if (isProductAdded(product.id)) {
       setError(`Product '${product.name}' is already added.`);
       return;
     }
@@ -132,8 +159,37 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
     };
 
     setLineItems((prev) => [...prev, newItem]);
+    setSearchQuery("");
+    setSearchResults([]);
+    setShowDropdown(false);
     setError(undefined);
   };
+
+  // Keyboard navigation for search dropdown
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (!showDropdown || searchResults.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.min(prev + 1, searchResults.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.max(prev - 1, 0));
+    } else if (e.key === "Enter" && highlightedIdx >= 0) {
+      e.preventDefault();
+      addProductToQuotation(searchResults[highlightedIdx]);
+    } else if (e.key === "Escape") {
+      setShowDropdown(false);
+    }
+  };
+
+  // For quick-add mode: filter allProducts by local search
+  const quickAddFilteredProducts = searchQuery.trim()
+    ? allProducts.filter((p) =>
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.barcode && p.barcode.includes(searchQuery))
+    )
+    : allProducts;
 
   const removeLineItem = (index: number) => {
     setLineItems((prev) => prev.filter((_, i) => i !== index));
@@ -167,10 +223,12 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
   let cgstTotal = 0;
   let sgstTotal = 0;
   let igstTotal = 0;
+  let totalDiscount = 0;
 
   lineItems.forEach((item) => {
     const itemSub = (item.quantity * item.unitPrice) - item.discount;
     subtotal += itemSub;
+    totalDiscount += item.discount;
     
     const lineGst = itemSub * (item.gstRate / 100);
     if (isIntraState) {
@@ -335,55 +393,210 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
           </div>
         </div>
 
-        {/* Product Search Panel */}
+        {/* Product Picker Section */}
         <div style={{ backgroundColor: "#F8FAFC", padding: 24, borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", marginBottom: 28 }}>
-          <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text)", marginBottom: 12 }}>Add Line Items</h3>
-          
-          <div className="search-row" style={{ display: "flex", gap: 12, marginBottom: 0 }}>
-            <div className="search-wrapper" style={{ flex: 1 }}>
-              <span className="search-icon">
-                <Search size={16} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text)", margin: 0 }}>Add Line Items</h3>
+            {productsLoaded && (
+              <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                {totalProductCount} product{totalProductCount !== 1 ? "s" : ""} available
               </span>
-              <input
-                type="text"
-                placeholder="Search by product name or SKU..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleProductSearch(e); }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleProductSearch}
-              disabled={searchLoading}
-              className="auth-btn auth-btn-secondary"
-              style={{ width: "auto", height: 40, padding: "0 20px" }}
-            >
-              {searchLoading ? "Searching..." : "Search"}
-            </button>
+            )}
           </div>
 
-          {searchResults.length > 0 && (
-            <div style={{ backgroundColor: "white", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", maxHeight: 200, overflowY: "auto", marginTop: 12, boxShadow: "var(--shadow-sm)" }}>
-              {searchResults.map((product) => (
-                <div
-                  key={product.id}
-                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid #F1F5F9" }}
-                >
-                  <div>
-                    <span style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--text)" }}>{product.name}</span>
-                    <span style={{ fontSize: "0.75rem", color: "var(--muted)", marginLeft: 8 }}>(SKU: {product.sku})</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => addProductToQuotation(product)}
-                    className="auth-btn auth-btn-secondary"
-                    style={{ width: "auto", height: 30, padding: "0 12px", fontSize: "0.75rem" }}
-                  >
-                    Add
-                  </button>
+          {/* Quick-add mode: ≤10 products — show cards directly */}
+          {productsLoaded && totalProductCount <= 10 ? (
+            <>
+              {/* Optional filter for quick-add */}
+              {allProducts.length > 3 && (
+                <div style={{ position: "relative", marginBottom: 14 }}>
+                  <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--muted)", pointerEvents: "none" }} />
+                  <input
+                    type="text"
+                    placeholder="Filter products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    style={{
+                      width: "100%",
+                      height: 38,
+                      paddingLeft: 36,
+                      paddingRight: 14,
+                      border: "1.5px solid var(--border)",
+                      borderRadius: "var(--radius-md)",
+                      fontSize: "0.85rem",
+                      backgroundColor: "white",
+                      color: "var(--text)",
+                      outline: "none",
+                    }}
+                  />
                 </div>
-              ))}
+              )}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 10 }}>
+                {quickAddFilteredProducts.map((product) => {
+                  const added = isProductAdded(product.id);
+                  return (
+                    <button
+                      key={product.id}
+                      type="button"
+                      onClick={() => !added && addProductToQuotation(product)}
+                      disabled={added}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        padding: "12px 14px",
+                        border: added ? "1.5px solid #10B981" : "1.5px solid var(--border)",
+                        borderRadius: "var(--radius-md)",
+                        backgroundColor: added ? "#F0FDF4" : "white",
+                        cursor: added ? "default" : "pointer",
+                        textAlign: "left",
+                        opacity: added ? 0.7 : 1,
+                        transition: "all 0.15s ease",
+                        position: "relative",
+                      }}
+                      onMouseEnter={(e) => { if (!added) { e.currentTarget.style.borderColor = "var(--primary)"; e.currentTarget.style.backgroundColor = "#EFF6FF"; } }}
+                      onMouseLeave={(e) => { if (!added) { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.backgroundColor = "white"; } }}
+                    >
+                      {added && (
+                        <span style={{ position: "absolute", top: 6, right: 8, fontSize: "0.7rem", color: "#10B981", fontWeight: 700 }}>✓ Added</span>
+                      )}
+                      <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text)", lineHeight: 1.3 }}>{product.name}</span>
+                      <span style={{ fontSize: "0.72rem", color: "var(--muted)" }}>SKU: {product.sku} · {product.unitOfMeasure}</span>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--primary)", marginTop: 2 }}>₹{product.sellingPrice?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </button>
+                  );
+                })}
+                {quickAddFilteredProducts.length === 0 && (
+                  <div style={{ gridColumn: "1 / -1", padding: 16, textAlign: "center", color: "var(--muted)", fontSize: "0.85rem" }}>
+                    No products match "{searchQuery}"
+                  </div>
+                )}
+              </div>
+            </>
+          ) : productsLoaded ? (
+            /* Search mode: >10 products — combobox with dropdown */
+            <div style={{ position: "relative" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={16} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--muted)", pointerEvents: "none" }} />
+                <input
+                  ref={(el) => { searchInputRef.current = el; }}
+                  type="text"
+                  placeholder="Type to search products by name, SKU, or barcode..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => { if (searchResults.length > 0) setShowDropdown(true); }}
+                  onKeyDown={handleSearchKeyDown}
+                  autoComplete="off"
+                  style={{
+                    width: "100%",
+                    height: 44,
+                    paddingLeft: 40,
+                    paddingRight: searchLoading ? 40 : 14,
+                    border: "1.5px solid var(--border)",
+                    borderRadius: showDropdown ? "var(--radius-md) var(--radius-md) 0 0" : "var(--radius-md)",
+                    fontSize: "0.9rem",
+                    backgroundColor: "white",
+                    color: "var(--text)",
+                    outline: "none",
+                    transition: "border-color 0.15s",
+                  }}
+                  onBlur={() => { setTimeout(() => setShowDropdown(false), 200); }}
+                />
+                {searchLoading && (
+                  <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: "0.75rem", color: "var(--muted)" }}>
+                    Searching...
+                  </span>
+                )}
+              </div>
+
+              {/* Floating dropdown results */}
+              {showDropdown && searchResults.length > 0 && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1.5px solid var(--border)",
+                  borderTop: "none",
+                  borderRadius: "0 0 var(--radius-md) var(--radius-md)",
+                  maxHeight: 260,
+                  overflowY: "auto",
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  {searchResults.map((product, idx) => {
+                    const added = isProductAdded(product.id);
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() => !added && addProductToQuotation(product)}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "10px 16px",
+                          cursor: added ? "default" : "pointer",
+                          backgroundColor: idx === highlightedIdx ? "#EFF6FF" : added ? "#F9FAFB" : "white",
+                          borderBottom: "1px solid #F1F5F9",
+                          opacity: added ? 0.55 : 1,
+                          transition: "background-color 0.1s",
+                        }}
+                        onMouseEnter={() => setHighlightedIdx(idx)}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "var(--text)" }}>{product.name}</div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 2 }}>
+                            SKU: {product.sku} · {product.unitOfMeasure} · GST {product.gstRate}%
+                          </div>
+                        </div>
+                        <div style={{ textAlign: "right", marginLeft: 12, flexShrink: 0 }}>
+                          {added ? (
+                            <span style={{ fontSize: "0.75rem", color: "#10B981", fontWeight: 600 }}>✓ Added</span>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--primary)" }}>₹{product.sellingPrice?.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
+                              <div style={{ fontSize: "0.65rem", color: "var(--muted)", marginTop: 1 }}>
+                                <Plus size={10} style={{ verticalAlign: "middle" }} /> Add
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Empty state when searching */}
+              {showDropdown && searchResults.length === 0 && searchQuery.trim() && !searchLoading && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1.5px solid var(--border)",
+                  borderTop: "none",
+                  borderRadius: "0 0 var(--radius-md) var(--radius-md)",
+                  padding: "20px 16px",
+                  textAlign: "center",
+                  color: "var(--muted)",
+                  fontSize: "0.85rem",
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  No products found for "{searchQuery}"
+                </div>
+              )}
+
+              <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 6, paddingLeft: 2 }}>
+                Start typing to search · Use ↑↓ to navigate · Enter to add
+              </div>
+            </div>
+          ) : (
+            <div style={{ padding: 20, textAlign: "center", color: "var(--muted)", fontSize: "0.85rem" }}>
+              Loading products...
             </div>
           )}
         </div>
@@ -529,13 +742,30 @@ export function QuotationForm({ editingQuotation, onCancel, onSuccess }: Quotati
           {/* Totals Summary */}
           <div style={{ backgroundColor: "#F8FAFC", padding: 24, borderRadius: "var(--radius-lg)", border: "1px solid var(--border)" }}>
             <h4 style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)", borderBottom: "1.5px solid var(--border)", paddingBottom: 8, marginBottom: 12 }}>
-              Tax Preview Summary
+              Totals Summary
             </h4>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: "0.875rem" }}>
+              {/* Gross total (before any discounts) */}
               <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
-                <span>Subtotal:</span>
-                <span style={{ fontWeight: 600 }}>₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span>Gross Total:</span>
+                <span style={{ fontWeight: 600 }}>₹{(subtotal + totalDiscount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
+
+              {/* Only show discount row when there's actually a discount */}
+              {totalDiscount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#10B981", fontSize: "0.8rem" }}>
+                  <span>Less: Item Discounts</span>
+                  <span style={{ fontWeight: 600 }}>−₹{totalDiscount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                </div>
+              )}
+
+              {/* Taxable value = gross - discounts */}
+              <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text)", borderTop: "1px solid #E2E8F0", paddingTop: 8 }}>
+                <span style={{ fontWeight: 600 }}>Taxable Value:</span>
+                <span style={{ fontWeight: 700 }}>₹{subtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              </div>
+
+              <hr style={{ border: "none", borderTop: "1px solid #E2E8F0", margin: "2px 0" }} />
               
               {cgstTotal > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>

@@ -38,10 +38,16 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
   const [notes, setNotes] = useState<string>("");
   const [lineItems, setLineItems] = useState<FormLineItem[]>([]);
 
-  // Product Search State
+  // Product Picker State
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
+  const [totalProductCount, setTotalProductCount] = useState(0);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(-1);
+  const searchInputRef = { current: null as HTMLInputElement | null };
 
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -56,7 +62,16 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
     // Fetch company profile to get state
     getCompanyProfile()
       .then((profile) => setCompanyState(profile.state))
-      .catch(() => {});
+      .catch(() => { });
+
+    // Preload products to decide quick-add vs search mode
+    listProducts(1, 10)
+      .then((res) => {
+        setAllProducts(res.data);
+        setTotalProductCount(res.meta.total);
+        setProductsLoaded(true);
+      })
+      .catch(() => { });
 
     // If editing, populate fields
     if (editingPo) {
@@ -82,25 +97,37 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
     setSelectedVendor(v ?? null);
   }, [selectedVendorId, vendors]);
 
-  // Handle product search
-  const handleProductSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
-    setSearchLoading(true);
-    try {
-      const res = await listProducts(1, 20, searchQuery);
-      setSearchResults(res.data);
-    } catch {
-      setError("Product search failed.");
-    } finally {
-      setSearchLoading(false);
+  // Live search with debounce
+  useEffect(() => {
+    if (totalProductCount <= 10) return; // no search needed, we already have all products
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      return;
     }
-  };
+    const debounceTimer = setTimeout(async () => {
+      setSearchLoading(true);
+      try {
+        const res = await listProducts(1, 15, searchQuery.trim());
+        setSearchResults(res.data);
+        setShowDropdown(true);
+        setHighlightedIdx(-1);
+      } catch {
+        setError("Product search failed.");
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(debounceTimer);
+  }, [searchQuery, totalProductCount]);
+
+  const isProductAdded = (productId: string) =>
+    lineItems.some((item) => item.productId === productId);
 
   // Add product to items list
   const addProductToPO = (product: Product) => {
     // Check if already added
-    if (lineItems.some((item) => item.productId === product.id)) {
+    if (isProductAdded(product.id)) {
       setError(`Product '${product.name}' is already added to the PO.`);
       return;
     }
@@ -117,8 +144,37 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
     };
 
     setLineItems((prev) => [...prev, newItem]);
+    setSearchQuery("");
+    setSearchResults([]);
+    setShowDropdown(false);
     setError(undefined);
   };
+
+  // Keyboard navigation for search dropdown
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (!showDropdown || searchResults.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.min(prev + 1, searchResults.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedIdx((prev) => Math.max(prev - 1, 0));
+    } else if (e.key === "Enter" && highlightedIdx >= 0) {
+      e.preventDefault();
+      addProductToPO(searchResults[highlightedIdx]);
+    } else if (e.key === "Escape") {
+      setShowDropdown(false);
+    }
+  };
+
+  // For quick-add mode: filter allProducts by local search
+  const quickAddFilteredProducts = searchQuery.trim()
+    ? allProducts.filter((p) =>
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.barcode && p.barcode.includes(searchQuery))
+    )
+    : allProducts;
 
   // Remove item
   const removeLineItem = (index: number) => {
@@ -306,7 +362,7 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
           </div>
         </div>
 
-        {/* Add Products Search */}
+        {/* Product Picker Section */}
         <div
           style={{
             padding: 20,
@@ -316,90 +372,209 @@ export function PurchaseOrderForm({ editingPo, onCancel, onSuccess }: PurchaseOr
             marginBottom: 24,
           }}
         >
-          <h3 style={{ marginBottom: 12, fontSize: 16, color: "#1E293B", fontWeight: 700 }}>
-            Search & Add Products
-          </h3>
-          <div style={{ display: "flex", gap: 10 }}>
-            <input
-              type="text"
-              placeholder="Search by SKU, barcode, or name..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{
-                flex: 1,
-                padding: "10px",
-                borderRadius: 6,
-                border: "1px solid #CBD5E1",
-                fontSize: 14,
-              }}
-            />
-            <button
-              type="button"
-              onClick={handleProductSearch}
-              style={{
-                padding: "10px 16px",
-                borderRadius: 6,
-                backgroundColor: "#F1F5F9",
-                border: "1px solid #CBD5E1",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Search size={16} /> Search
-            </button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <h3 style={{ fontSize: 16, color: "#1E293B", fontWeight: 700, margin: 0 }}>Search & Add Products</h3>
+            {productsLoaded && (
+              <span style={{ fontSize: 12, color: "#64748B" }}>
+                {totalProductCount} product{totalProductCount !== 1 ? "s" : ""} available
+              </span>
+            )}
           </div>
 
-          {/* Search Results */}
-          {searchResults.length > 0 && (
-            <div
-              style={{
-                marginTop: 12,
-                border: "1px solid #E2E8F0",
-                borderRadius: 6,
-                maxHeight: 200,
-                overflowY: "auto",
-              }}
-            >
-              {searchResults.map((product) => (
-                <div
-                  key={product.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "10px 16px",
-                    borderBottom: "1px solid #F1F5F9",
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{product.name}</div>
-                    <div style={{ fontSize: 11, color: "#64748B" }}>
-                      SKU: {product.sku} | Tax: {product.gstRate}%
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => addProductToPO(product)}
+          {/* Quick-add mode: ≤10 products — show cards directly */}
+          {productsLoaded && totalProductCount <= 10 ? (
+            <>
+              {/* Optional filter for quick-add */}
+              {allProducts.length > 3 && (
+                <div style={{ position: "relative", marginBottom: 14 }}>
+                  <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#64748B", pointerEvents: "none" }} />
+                  <input
+                    type="text"
+                    placeholder="Filter products..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 4,
-                      fontSize: 12,
-                      padding: "6px 12px",
-                      borderRadius: 4,
-                      backgroundColor: "#EFF6FF",
-                      color: "#2563EB",
-                      border: "none",
-                      cursor: "pointer",
-                      fontWeight: 600,
+                      width: "100%",
+                      height: 38,
+                      paddingLeft: 36,
+                      paddingRight: 14,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 6,
+                      fontSize: 14,
+                      backgroundColor: "white",
+                      color: "#1E293B",
+                      outline: "none",
                     }}
-                  >
-                    <Plus size={14} /> Add
-                  </button>
+                  />
                 </div>
-              ))}
+              )}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 10 }}>
+                {quickAddFilteredProducts.map((product) => {
+                  const added = isProductAdded(product.id);
+                  return (
+                    <button
+                      key={product.id}
+                      type="button"
+                      onClick={() => !added && addProductToPO(product)}
+                      disabled={added}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        padding: "12px 14px",
+                        border: added ? "1.5px solid #10B981" : "1.5px solid #CBD5E1",
+                        borderRadius: 6,
+                        backgroundColor: added ? "#F0FDF4" : "white",
+                        cursor: added ? "default" : "pointer",
+                        textAlign: "left",
+                        opacity: added ? 0.7 : 1,
+                        transition: "all 0.15s ease",
+                        position: "relative",
+                      }}
+                      onMouseEnter={(e) => { if (!added) { e.currentTarget.style.borderColor = "#2563EB"; e.currentTarget.style.backgroundColor = "#EFF6FF"; } }}
+                      onMouseLeave={(e) => { if (!added) { e.currentTarget.style.borderColor = "#CBD5E1"; e.currentTarget.style.backgroundColor = "white"; } }}
+                    >
+                      {added && (
+                        <span style={{ position: "absolute", top: 6, right: 8, fontSize: "0.7rem", color: "#10B981", fontWeight: 700 }}>✓ Added</span>
+                      )}
+                      <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "#1E293B", lineHeight: 1.3 }}>{product.name}</span>
+                      <span style={{ fontSize: "0.72rem", color: "#64748B" }}>SKU: {product.sku} · {product.unitOfMeasure}</span>
+                      <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#2563EB", marginTop: 2 }}>₹{(product.costPrice ?? product.sellingPrice ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                    </button>
+                  );
+                })}
+                {quickAddFilteredProducts.length === 0 && (
+                  <div style={{ gridColumn: "1 / -1", padding: 16, textAlign: "center", color: "#64748B", fontSize: 13 }}>
+                    No products match "{searchQuery}"
+                  </div>
+                )}
+              </div>
+            </>
+          ) : productsLoaded ? (
+            /* Search mode: >10 products — combobox with dropdown */
+            <div style={{ position: "relative" }}>
+              <div style={{ position: "relative" }}>
+                <Search size={16} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "#64748B", pointerEvents: "none" }} />
+                <input
+                  ref={(el) => { searchInputRef.current = el; }}
+                  type="text"
+                  placeholder="Type to search products by name, SKU, or barcode..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => { if (searchResults.length > 0) setShowDropdown(true); }}
+                  onKeyDown={handleSearchKeyDown}
+                  autoComplete="off"
+                  style={{
+                    width: "100%",
+                    height: 44,
+                    paddingLeft: 40,
+                    paddingRight: searchLoading ? 40 : 14,
+                    border: "1px solid #CBD5E1",
+                    borderRadius: showDropdown ? "6px 6px 0 0" : 6,
+                    fontSize: 14,
+                    backgroundColor: "white",
+                    color: "#1E293B",
+                    outline: "none",
+                    transition: "border-color 0.15s",
+                  }}
+                  onBlur={() => { setTimeout(() => setShowDropdown(false), 200); }}
+                />
+                {searchLoading && (
+                  <span style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "#64748B" }}>
+                    Searching...
+                  </span>
+                )}
+              </div>
+
+              {/* Floating dropdown results */}
+              {showDropdown && searchResults.length > 0 && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1px solid #CBD5E1",
+                  borderTop: "none",
+                  borderRadius: "0 0 6px 6px",
+                  maxHeight: 260,
+                  overflowY: "auto",
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  {searchResults.map((product, idx) => {
+                    const added = isProductAdded(product.id);
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() => !added && addProductToPO(product)}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "10px 16px",
+                          cursor: added ? "default" : "pointer",
+                          backgroundColor: idx === highlightedIdx ? "#EFF6FF" : added ? "#F9FAFB" : "white",
+                          borderBottom: "1px solid #F1F5F9",
+                          opacity: added ? 0.55 : 1,
+                          transition: "background-color 0.1s",
+                        }}
+                        onMouseEnter={() => setHighlightedIdx(idx)}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 14, fontWeight: 600, color: "#1E293B" }}>{product.name}</div>
+                          <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
+                            SKU: {product.sku} · {product.unitOfMeasure} · GST {product.gstRate}%
+                          </div>
+                        </div>
+                        <div style={{ textAlign: "right", marginLeft: 12, flexShrink: 0 }}>
+                          {added ? (
+                            <span style={{ fontSize: 12, color: "#10B981", fontWeight: 600 }}>✓ Added</span>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: "#2563EB" }}>₹{(product.costPrice ?? product.sellingPrice ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
+                              <div style={{ fontSize: 10, color: "#64748B", marginTop: 1 }}>
+                                <Plus size={10} style={{ verticalAlign: "middle" }} /> Add
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Empty state when searching */}
+              {showDropdown && searchResults.length === 0 && searchQuery.trim() && !searchLoading && (
+                <div style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: 0,
+                  right: 0,
+                  backgroundColor: "white",
+                  border: "1px solid #CBD5E1",
+                  borderTop: "none",
+                  borderRadius: "0 0 6px 6px",
+                  padding: "20px 16px",
+                  textAlign: "center",
+                  color: "#64748B",
+                  fontSize: 13,
+                  zIndex: 50,
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
+                }}>
+                  No products found for "{searchQuery}"
+                </div>
+              )}
+
+              <div style={{ fontSize: 11, color: "#64748B", marginTop: 6, paddingLeft: 2 }}>
+                Start typing to search · Use ↑↓ to navigate · Enter to add
+              </div>
+            </div>
+          ) : (
+            /* Loading state */
+            <div style={{ padding: 20, textAlign: "center", color: "#64748B", fontSize: 13 }}>
+              Loading products...
             </div>
           )}
         </div>
