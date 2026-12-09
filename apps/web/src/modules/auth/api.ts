@@ -69,6 +69,33 @@ export async function createCompany(accessToken: string, payload: Omit<RegisterP
   return (await client.post<CompanyMembership>("/companies", payload, authConfig(accessToken))).data;
 }
 
+export async function deactivateCompany(accessToken: string, companyId: string): Promise<CompanyMembership> {
+  return (await client.post<CompanyMembership>(`/companies/${companyId}/deactivate`, undefined, authConfig(accessToken))).data;
+}
+
+export async function reactivateCompany(accessToken: string, companyId: string): Promise<CompanyMembership> {
+  return (await client.post<CompanyMembership>(`/companies/${companyId}/reactivate`, undefined, authConfig(accessToken))).data;
+}
+
+export interface DeletionPreview {
+  products: number;
+  customers: number;
+  vendors: number;
+  purchaseOrders: number;
+  invoices: number;
+  payments: number;
+  ledgerEntries: number;
+  users: number;
+}
+
+export async function getDeletionPreview(accessToken: string, companyId: string): Promise<DeletionPreview> {
+  return (await client.get<DeletionPreview>(`/companies/${companyId}/deletion-preview`, authConfig(accessToken))).data;
+}
+
+export async function deleteCompany(accessToken: string, companyId: string): Promise<void> {
+  await client.delete(`/companies/${companyId}`, authConfig(accessToken));
+}
+
 export async function logout(accessToken: string): Promise<void> {
   await client.post("/auth/logout", undefined, authConfig(accessToken));
 }

@@ -219,6 +219,52 @@ def create_company(
     return company
 
 
+@company_router.post("/{company_id}/deactivate", response_model=UserCompanyResponse)
+def deactivate_company(
+    company_id: str,
+    current_user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> UserCompanyResponse:
+    from uuid import UUID
+    from app.modules.company.service import CompanyService
+    return CompanyService(db).deactivate_company(UUID(company_id), current_user)
+
+
+@company_router.post("/{company_id}/reactivate", response_model=UserCompanyResponse)
+def reactivate_company(
+    company_id: str,
+    current_user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> UserCompanyResponse:
+    from uuid import UUID
+    from app.modules.company.service import CompanyService
+    return CompanyService(db).reactivate_company(UUID(company_id), current_user)
+
+
+@company_router.get("/{company_id}/deletion-preview")
+def get_deletion_preview(
+    company_id: str,
+    current_user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> dict:
+    from uuid import UUID
+    from app.modules.company.service import CompanyService
+    return CompanyService(db).get_deletion_preview(UUID(company_id), current_user)
+
+
+@company_router.delete("/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_company(
+    company_id: str,
+    current_user: CurrentUser,
+    db: Session = Depends(get_db),
+) -> Response:
+    from uuid import UUID
+    from app.modules.company.service import CompanyService
+    CompanyService(db).delete_company(UUID(company_id), current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+
 @router.post("/switch-company", response_model=SwitchCompanyResponse, response_model_by_alias=True)
 def switch_company(
     payload: SwitchCompanyRequest,

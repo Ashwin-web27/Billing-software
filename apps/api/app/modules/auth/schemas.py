@@ -153,6 +153,7 @@ class UserCompanyResponse(APIModel):
     gstin: str | None = None
     role: str
     is_default: bool
+    is_active: bool
     permissions: list[str] = Field(default_factory=list)
 
 

@@ -30,6 +30,8 @@ export function CompanyPage() {
   const [profileSuccess, setProfileSuccess] = useState<string>();
   const [loading, setLoading] = useState(true);
 
+
+
   const {
     register: registerProfile,
     handleSubmit: handleProfileSubmit,

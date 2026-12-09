@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { FormEvent } from "react";
 
-import { createCompany, listCompanies, logout, switchCompany, toApiFailure } from "../api";
+import { createCompany, listCompanies, logout, switchCompany, reactivateCompany, deactivateCompany, getDeletionPreview, deleteCompany, toApiFailure, type DeletionPreview } from "../api";
 import { useAuthStore } from "../store";
 import { DashboardLayout } from "../components/DashboardLayout";
 import { AuthButton } from "../components/AuthButton";
@@ -114,6 +114,157 @@ export function DashboardPage() {
   const [companyName, setCompanyName] = useState("");
   const [companyState, setCompanyState] = useState("");
   const [companyGstin, setCompanyGstin] = useState("");
+
+  // States and actions for Switcher Page Lifecycle Management
+  const [deactivating, setDeactivating] = useState(false);
+  const [reactivating, setReactivating] = useState(false);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [preview, setPreview] = useState<DeletionPreview | null>(null);
+  const [confirmName, setConfirmName] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deletingCompany, setDeletingCompany] = useState<{ id: string; name: string } | null>(null);
+
+  const handleDeactivate = async (id: string, name: string) => {
+    if (!session) return;
+    if (!confirm(`Are you sure you want to deactivate ${name}? Normal members will lose access immediately.`)) return;
+    setDeactivating(true);
+    setMessage(undefined);
+    try {
+      const updated = await deactivateCompany(session.accessToken, id);
+      const updatedCompanies = session.companies.map(c => 
+        c.company_id === updated.company_id ? { ...c, is_active: false } : c
+      );
+      
+      if (id === session.activeCompany.company_id) {
+        const nextActive = updatedCompanies.find(c => c.is_active);
+        if (nextActive) {
+          const switchResult = await switchCompany(session.accessToken, nextActive.company_id);
+          setSession({
+            accessToken: switchResult.accessToken,
+            refreshToken: switchResult.refreshToken || session.refreshToken,
+            user: session.user,
+            companies: updatedCompanies,
+            activeCompany: switchResult.company,
+          });
+        } else {
+          clearSession();
+          window.location.href = "/login";
+          return;
+        }
+      } else {
+        setSession({
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          user: session.user,
+          companies: updatedCompanies,
+          activeCompany: session.activeCompany,
+        });
+      }
+      window.location.reload();
+    } catch (err: any) {
+      setMessage(err.response?.data?.detail?.message || "Failed to deactivate business");
+      setMessageType("error");
+    } finally {
+      setDeactivating(false);
+    }
+  };
+
+  const handleReactivate = async (id: string, name: string) => {
+    if (!session) return;
+    if (!confirm(`Are you sure you want to reactivate ${name}?`)) return;
+    setReactivating(true);
+    setMessage(undefined);
+    try {
+      const updated = await reactivateCompany(session.accessToken, id);
+      const updatedCompanies = session.companies.map(c => 
+        c.company_id === updated.company_id ? { ...c, is_active: true } : c
+      );
+      
+      const activeCompany = id === session.activeCompany.company_id 
+        ? { ...session.activeCompany, is_active: true } 
+        : session.activeCompany;
+
+      setSession({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user: session.user,
+        companies: updatedCompanies,
+        activeCompany,
+      });
+      window.location.reload();
+    } catch (err: any) {
+      setMessage(err.response?.data?.detail?.message || "Failed to reactivate business");
+      setMessageType("error");
+    } finally {
+      setReactivating(false);
+    }
+  };
+
+  const handleOpenDeleteModal = async (id: string, name: string) => {
+    if (!session) return;
+    setLoadingPreview(true);
+    setMessage(undefined);
+    try {
+      const previewData = await getDeletionPreview(session.accessToken, id);
+      setPreview(previewData);
+      setDeletingCompany({ id, name });
+      setConfirmName("");
+      setDeleteModalOpen(true);
+    } catch (err: any) {
+      setMessage(err.response?.data?.detail?.message || "Failed to load deletion preview data");
+      setMessageType("error");
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const handlePermanentDelete = async () => {
+    if (!session || !deletingCompany || !preview) return;
+    if (confirmName !== deletingCompany.name) {
+      alert("Please type the exact business name to confirm deletion.");
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteCompany(session.accessToken, deletingCompany.id);
+      setDeleteModalOpen(false);
+      
+      const updatedCompanies = session.companies.filter(c => c.company_id !== deletingCompany.id);
+      
+      if (deletingCompany.id === session.activeCompany.company_id) {
+        const nextActive = updatedCompanies.find(c => c.is_active);
+        if (nextActive) {
+          const switchResult = await switchCompany(session.accessToken, nextActive.company_id);
+          setSession({
+            accessToken: switchResult.accessToken,
+            refreshToken: switchResult.refreshToken || session.refreshToken,
+            user: session.user,
+            companies: updatedCompanies,
+            activeCompany: switchResult.company,
+          });
+        } else {
+          clearSession();
+          window.location.href = "/login";
+          return;
+        }
+      } else {
+        setSession({
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          user: session.user,
+          companies: updatedCompanies,
+          activeCompany: session.activeCompany,
+        });
+      }
+      window.location.reload();
+    } catch (err: any) {
+      alert(err.response?.data?.detail?.message || "Failed to delete business permanently");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     if (!session) return;
@@ -224,23 +375,127 @@ export function DashboardPage() {
 
             <div className="company-list">
               {session.companies.map((company) => (
-                <button
+                <div
                   key={company.company_id}
                   className={`company-card ${
                     company.company_id === session.activeCompany.company_id
                       ? "selected"
                       : ""
                   }`}
-                  onClick={() => selectCompany(company.company_id)}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "16px",
+                    border: "1px solid var(--border)",
+                    borderRadius: "8px",
+                    background: "white",
+                  }}
                 >
-                  <div>
-                    <div className="company-name">{company.company_name}</div>
-                    <div className="company-role">{company.role}</div>
+                  <div
+                    style={{
+                      cursor: company.is_active ? "pointer" : "default",
+                      flexGrow: 1,
+                      opacity: company.is_active ? 1 : 0.6,
+                    }}
+                    onClick={() => {
+                      if (company.is_active) {
+                        selectCompany(company.company_id);
+                      }
+                    }}
+                  >
+                    <div className="company-name" style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+                      {company.company_name}
+                      {!company.is_active && (
+                        <span style={{ fontSize: "0.75rem", background: "#fee2e2", color: "#991b1b", padding: "2px 6px", borderRadius: 4, fontWeight: 600 }}>
+                          🔒 INACTIVE
+                        </span>
+                      )}
+                    </div>
+                    <div className="company-role" style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: 4 }}>
+                      Role: {company.role}
+                    </div>
                   </div>
-                  <span className={getRoleBadgeClass(company.role)}>
-                    {company.role}
-                  </span>
-                </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    {company.role === "admin" ? (
+                      <div style={{ display: "flex", gap: 8 }}>
+                        {company.is_active ? (
+                          <>
+                            <button
+                              type="button"
+                              style={{
+                                background: "#991b1b",
+                                color: "white",
+                                border: "none",
+                                padding: "6px 12px",
+                                borderRadius: "4px",
+                                cursor: "pointer",
+                                fontWeight: "500",
+                                fontSize: "0.85rem",
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeactivate(company.company_id, company.company_name);
+                              }}
+                              disabled={deactivating}
+                            >
+                              Deactivate
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              style={{
+                                background: "var(--primary)",
+                                color: "white",
+                                border: "none",
+                                padding: "6px 12px",
+                                borderRadius: "4px",
+                                cursor: "pointer",
+                                fontWeight: "500",
+                                fontSize: "0.85rem",
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleReactivate(company.company_id, company.company_name);
+                              }}
+                              disabled={reactivating}
+                            >
+                              Reactivate
+                            </button>
+                            <button
+                              type="button"
+                              style={{
+                                background: "#991b1b",
+                                color: "white",
+                                border: "none",
+                                padding: "6px 12px",
+                                borderRadius: "4px",
+                                cursor: "pointer",
+                                fontWeight: "500",
+                                fontSize: "0.85rem",
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenDeleteModal(company.company_id, company.company_name);
+                              }}
+                              disabled={loadingPreview}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <span className={getRoleBadgeClass(company.role)}>
+                        {company.role}
+                      </span>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
 
@@ -345,6 +600,108 @@ export function DashboardPage() {
       {activeTab === "settings" && <CompanyPage />}
       {activeTab === "taxes" && <TaxRatesPage />}
       {activeTab === "users" && <UsersPage />}
+
+      {deleteModalOpen && preview && deletingCompany && (
+        <div style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: "rgba(0, 0, 0, 0.5)",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          zIndex: 1000,
+        }}>
+          <div style={{
+            background: "white",
+            padding: 32,
+            borderRadius: 8,
+            maxWidth: 500,
+            width: "90%",
+            boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06)",
+          }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#991b1b", margin: "0 0 16px" }}>
+              Confirm Permanent Deletion
+            </h2>
+
+            <div style={{ fontSize: "0.9rem", color: "var(--text)", marginBottom: 20 }}>
+              <p style={{ fontWeight: 600, margin: "0 0 8px" }}>This business contains:</p>
+              <ul style={{ listStyleType: "none", paddingLeft: 0, margin: "0 0 16px", display: "flex", flexDirection: "column", gap: 6 }}>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.products.toLocaleString()} Products</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.customers.toLocaleString()} Customers</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.vendors.toLocaleString()} Vendors</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.invoices.toLocaleString()} Invoices</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.purchaseOrders.toLocaleString()} Purchase Orders</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.payments.toLocaleString()} Payments</li>
+                <li style={{ display: "flex", alignItems: "center", gap: 6 }}>✓ {preview.ledgerEntries.toLocaleString()} Ledger Entries</li>
+              </ul>
+              
+              <p style={{ marginTop: 16, color: "#991b1b", fontWeight: 600, lineHeight: 1.4 }}>
+                Deleting this business will permanently remove ALL associated records. This action cannot be undone.
+              </p>
+            </div>
+
+            <div style={{ marginBottom: 24 }}>
+              <label style={{ fontSize: "0.85rem", fontWeight: 600, display: "block", marginBottom: 8, color: "var(--text)" }}>
+                To continue, type: <strong style={{ color: "black" }}>{deletingCompany.name}</strong>
+              </label>
+              <input
+                type="text"
+                style={{
+                  width: "100%",
+                  padding: "8px 12px",
+                  borderRadius: 4,
+                  border: "1px solid var(--border)",
+                  fontSize: "0.9rem",
+                  boxSizing: "border-box",
+                }}
+                placeholder="Type business name here"
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+              />
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}>
+              <button
+                type="button"
+                style={{
+                  background: "#e5e7eb",
+                  color: "#374151",
+                  border: "none",
+                  padding: "8px 16px",
+                  borderRadius: 4,
+                  cursor: "pointer",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                }}
+                onClick={() => setDeleteModalOpen(false)}
+                disabled={deleting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                style={{
+                  background: confirmName === deletingCompany.name ? "#991b1b" : "#fca5a5",
+                  color: "white",
+                  border: "none",
+                  padding: "8px 16px",
+                  borderRadius: 4,
+                  cursor: confirmName === deletingCompany.name ? "pointer" : "not-allowed",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                }}
+                onClick={handlePermanentDelete}
+                disabled={deleting || confirmName !== deletingCompany.name}
+              >
+                {deleting ? "Deleting..." : "Delete Permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

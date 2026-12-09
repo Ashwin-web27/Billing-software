@@ -156,6 +156,7 @@ class AuthService:
             gstin=company.gstin,
             role=cls._role_value(membership),
             is_default=membership.is_default,
+            is_active=company.is_active,
             permissions=cls._permissions_value(membership),
         )
 
@@ -459,6 +460,15 @@ class AuthService:
         if not membership:
             raise CompanyAccessDeniedError()
         user_company, company = membership
+        if not company.is_active and self._role_value(user_company) != "admin":
+            from fastapi import HTTPException, status
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "BUSINESS_INACTIVE",
+                    "message": "This business is inactive. Please contact your administrator."
+                }
+            )
         access_token = self._create_access_token(
             user_id=current_user.user_id,
             company_id=company_id,
@@ -506,7 +516,17 @@ class AuthService:
         if not membership:
             raise AuthenticationError()
 
-        user_company, _ = membership
+        user_company, company = membership
+        if not company.is_active and self._role_value(user_company) != "admin":
+            from fastapi import HTTPException, status
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "BUSINESS_INACTIVE",
+                    "message": "This business is inactive. Please contact your administrator."
+                }
+            )
+
         return AuthenticatedUser(
             user_id=user.id,
             company_id=user_company.company_id,

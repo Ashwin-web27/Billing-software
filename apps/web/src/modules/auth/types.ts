@@ -12,6 +12,7 @@ export interface CompanyMembership {
   gstin: string | null;
   role: Role;
   is_default: boolean;
+  is_active: boolean;
   permissions: string[];
 }
 
